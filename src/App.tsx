@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Disc3,
   Film,
   Home,
   Moon,
@@ -10,6 +9,8 @@ import {
   Sun,
 } from 'lucide-react';
 import { MediaAppProvider, useMediaApp } from './context/MediaAppContext';
+import { AudixMonogram } from './components/AudixMonogram';
+import { SplashScreen } from './components/SplashScreen';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlayingModal } from './components/NowPlayingModal';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
@@ -29,7 +30,7 @@ const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: typeof Home }> = [
 ];
 
 const AppShell: React.FC = () => {
-  const { activeTab, setActiveTab, isDark, setAppearanceMode, toastMessage } = useMediaApp();
+  const { activeTab, setActiveTab, isDark, setAppearanceMode, toastMessage, isHydrated } = useMediaApp();
 
   const toggleQuickAppearance = () => {
     setAppearanceMode(isDark ? 'light' : 'dark');
@@ -40,6 +41,8 @@ const AppShell: React.FC = () => {
       className="min-h-screen flex flex-col lg:flex-row"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
+      <SplashScreen ready={isHydrated} />
+
       {/* Desktop Left Navigation Rail */}
       <aside
         className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen p-5 justify-between border-r"
@@ -49,10 +52,10 @@ const AppShell: React.FC = () => {
           {/* Brand Mark */}
           <div className="flex items-center gap-3 px-2 pt-1">
             <div className="neu-btn w-10 h-10 rounded-full flex items-center justify-center shrink-0">
-              <Disc3 className="w-5 h-5" style={{ color: 'var(--accent)' }} />
+              <AudixMonogram className="w-7 h-7" />
             </div>
-            <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap">
-              My Music
+            <span className="font-display text-lg font-extrabold tracking-[0.08em] whitespace-nowrap">
+              AUDIX
             </span>
           </div>
 
@@ -101,9 +104,12 @@ const AppShell: React.FC = () => {
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <span className="font-display text-base font-bold tracking-tight whitespace-nowrap">
-            My Music
-          </span>
+          <div className="flex items-center gap-2.5">
+            <AudixMonogram className="w-7 h-7 shrink-0" />
+            <span className="font-display text-base font-extrabold tracking-[0.08em] whitespace-nowrap">
+              AUDIX
+            </span>
+          </div>
           <button
             type="button"
             onClick={toggleQuickAppearance}

@@ -85,6 +85,7 @@ const DEFAULT_PLAYBACK_STATE: PersistedPlaybackState = {
 };
 
 interface MediaAppContextValue {
+  isHydrated: boolean;
   // Navigation & Overlays
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
@@ -192,6 +193,7 @@ const MediaAppContext = createContext<MediaAppContextValue | null>(null);
 
 export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [isHydrated, setIsHydrated] = useState(false);
   const [isNowPlayingOpen, setNowPlayingOpen] = useState(false);
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
 
@@ -363,6 +365,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
       hydratedRef.current = true;
+      setIsHydrated(true);
     }
 
     hydrate();
@@ -747,7 +750,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // System Media Session API (Lock Screen, Notifications, Bluetooth/Headset keys)
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
-    const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'My Music';
+    const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'AUDIX';
     const artist = activeTrack?.artist ?? (activeVideoAudioItem ? 'Video Audio-Only' : 'Offline Library');
     const album = activeTrack?.album ?? activeVideoAudioItem?.folder ?? 'Local Storage';
     const artworkSrc = activeTrack?.artworkUrl ?? activeVideoAudioItem?.thumbnailUrl;
@@ -1376,7 +1379,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const exportPresetsJson = useCallback((): string => {
     const payload = {
-      app: 'My Music',
+      app: 'AUDIX',
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       presets: customPresets,
@@ -1428,7 +1431,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         }
         if (valid.length === 0) {
-          return { imported: 0, error: 'No valid My Music EQ presets found in file.' };
+          return { imported: 0, error: 'No valid AUDIX EQ presets found in file.' };
         }
         setCustomPresets((prev) => [...valid, ...prev]);
         showToast(`Imported ${valid.length} custom EQ ${valid.length === 1 ? 'preset' : 'presets'}.`);
@@ -1470,6 +1473,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const value: MediaAppContextValue = {
+    isHydrated,
     activeTab,
     setActiveTab,
     isNowPlayingOpen,

@@ -145,7 +145,7 @@ export function createStarterVideoLibrary(): VideoItem[] {
           label: 'English (Built-In)',
           language: 'en',
           cues: [
-            { id: 1, startSec: 0.5, endSec: 4.5, text: 'Welcome to My Music — 100% offline local video playback.' },
+            { id: 1, startSec: 0.5, endSec: 4.5, text: 'Welcome to AUDIX — 100% offline local video playback.' },
             { id: 2, startSec: 5.0, endSec: 9.5, text: 'Swipe left for brightness, right for volume, or horizontally to seek.' },
             { id: 3, startSec: 10.0, endSec: 15.0, text: 'Adjust playback speed from 0.25x to 2x and test live subtitle sync.' },
             { id: 4, startSec: 15.5, endSec: 20.5, text: 'Switch to Audio-Only mode to continue listening through the 31-band EQ.' },

@@ -24,7 +24,7 @@ export const MiniPlayer: React.FC = () => {
   const hasItem = Boolean(activeTrack || activeVideoAudioItem);
   if (!hasItem) return null;
 
-  const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'My Music';
+  const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'AUDIX';
   const subtitle = activeTrack
     ? `${activeTrack.artist} · ${activeTrack.album}`
     : `Video Audio-Only · ${activeVideoAudioItem?.folder ?? ''}`;

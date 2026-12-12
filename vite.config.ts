@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'My Music — Offline Audio & Video Player',
-          short_name: 'My Music',
-          description: 'Premium offline music player, 10/15/31-band professional equalizer, and advanced local video player.',
+          name: 'AUDIX — Offline Music & Video Player',
+          short_name: 'AUDIX',
+          description: 'Feel Every Beat. Premium offline music player, 10/15/31-band professional equalizer, and advanced local video player.',
           theme_color: '#E8ECF2',
           background_color: '#E8ECF2',
           display: 'standalone',
@@ -51,7 +51,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'my-music-google-fonts',
+                cacheName: 'audix-google-fonts',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -65,7 +65,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'my-music-gstatic-fonts',
+                cacheName: 'audix-gstatic-fonts',
                 expiration: {
                   maxEntries: 15,
                   maxAgeSeconds: 60 * 60 * 24 * 365,

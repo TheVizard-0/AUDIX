@@ -1,6 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#E8ECF2"/>
-  <circle cx="256" cy="256" r="168" fill="#EEF2F7" stroke="#4F6DF5" stroke-width="18"/>
-  <circle cx="256" cy="256" r="118" fill="none" stroke="#4F6DF5" stroke-opacity="0.22" stroke-width="6"/>
-  <path d="M222 184L332 256L222 328V184Z" fill="#4F6DF5"/>
+  <defs>
+    <linearGradient id="audixBg" x1="64" y1="64" x2="448" y2="448" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F4F7FB"/>
+      <stop offset="100%" stop-color="#DFE5EE"/>
+    </linearGradient>
+    <filter id="neuDisc" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="10" dy="10" stdDeviation="14" flood-color="#A3B1C6" flood-opacity="0.55"/>
+      <feDropShadow dx="-8" dy="-8" stdDeviation="12" flood-color="#FFFFFF" flood-opacity="0.92"/>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#audixBg)"/>
+  <circle cx="256" cy="256" r="176" fill="#EEF2F7" filter="url(#neuDisc)" stroke="#4F6DF5" stroke-opacity="0.22" stroke-width="4"/>
+  <circle cx="256" cy="256" r="146" fill="none" stroke="#4F6DF5" stroke-opacity="0.14" stroke-width="3"/>
+  <!-- Geometric 'A' Apex Frame -->
+  <path d="M168 340L246 156C250 147 262 147 266 156L344 340" stroke="#4F6DF5" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Three Balanced Soundwave Bars Forming the 'A' Core -->
+  <line x1="224" y1="262" x2="224" y2="334" stroke="#4F6DF5" stroke-width="18" stroke-linecap="round"/>
+  <line x1="256" y1="230" x2="256" y2="334" stroke="#3B5BDB" stroke-width="18" stroke-linecap="round"/>
+  <line x1="288" y1="262" x2="288" y2="334" stroke="#4F6DF5" stroke-width="18" stroke-linecap="round"/>
 </svg>

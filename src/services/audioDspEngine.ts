@@ -2,7 +2,7 @@ import { EQ_FREQUENCIES, HEADPHONE_PROFILES } from '../data/eqPresets';
 import type { BandCount, EqualizerState } from '../types/media';
 
 /**
- * Real-time Web Audio API DSP Engine for My Music.
+ * Real-time Web Audio API DSP Engine for AUDIX.
  * Signal Flow:
  *   MediaElementSource -> PreampGain -> [10|15|31 Peaking BiquadFilters]
  *   -> BassShelf(80Hz) -> TrebleShelf(10kHz)

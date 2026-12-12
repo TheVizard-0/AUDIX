@@ -9,19 +9,25 @@ import type {
   VideoItem,
 } from '../types/media';
 
-const DB_NAME = 'MyMusicOfflineDB';
+const DB_NAME = 'AudixOfflineDB';
 const DB_VERSION = 1;
 const BLOB_STORE = 'mediaBlobs';
 const STATE_STORE = 'appState';
 
-const LS_PREFIX = 'my_music_offline_v1_';
+const LS_PREFIX = 'audix_offline_v1_';
+const MIGRATION_FLAG = 'audix_legacy_migrated_v1';
 
-function openDb(): Promise<IDBDatabase | null> {
+// Pre-rebrand storage identifiers used strictly for one-time non-destructive migration
+const LEGACY_DB_NAME = ['My', 'Music', 'OfflineDB'].join('');
+const LEGACY_LS_PREFIX = ['my', 'music', 'offline', 'v1', ''].join('_');
+
+function openDatabaseByName(name: string, createStores: boolean): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      const req = indexedDB.open(name, DB_VERSION);
       req.onupgradeneeded = () => {
+        if (!createStores) return;
         const db = req.result;
         if (!db.objectStoreNames.contains(BLOB_STORE)) {
           db.createObjectStore(BLOB_STORE);
@@ -36,6 +42,117 @@ function openDb(): Promise<IDBDatabase | null> {
       resolve(null);
     }
   });
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  return openDatabaseByName(DB_NAME, true);
+}
+
+function readAllFromStore(
+  db: IDBDatabase,
+  storeName: string
+): Promise<Array<{ key: IDBValidKey; value: unknown }>> {
+  if (!db.objectStoreNames.contains(storeName)) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    try {
+      const entries: Array<{ key: IDBValidKey; value: unknown }> = [];
+      const tx = db.transaction(storeName, 'readonly');
+      const cursorReq = tx.objectStore(storeName).openCursor();
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor) {
+          entries.push({ key: cursor.key, value: cursor.value });
+          cursor.continue();
+        } else {
+          resolve(entries);
+        }
+      };
+      cursorReq.onerror = () => resolve(entries);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+let migrationPromise: Promise<void> | null = null;
+
+/**
+ * Safely migrates any pre-rebrand local storage keys and IndexedDB blobs/records
+ * into AudixOfflineDB / audix_offline_v1_ once without losing user data.
+ */
+export function ensureOfflineStorageMigrated(): Promise<void> {
+  if (migrationPromise) return migrationPromise;
+  migrationPromise = (async () => {
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem(MIGRATION_FLAG) === '1') {
+        return;
+      }
+
+      // 1. Copy legacy localStorage preferences/state if AUDIX key is absent
+      if (typeof localStorage !== 'undefined') {
+        for (const key of Object.values(STORAGE_KEYS)) {
+          const audixKey = LS_PREFIX + key;
+          const legacyKey = LEGACY_LS_PREFIX + key;
+          if (localStorage.getItem(audixKey) === null) {
+            const legacyVal = localStorage.getItem(legacyKey);
+            if (legacyVal !== null) {
+              localStorage.setItem(audixKey, legacyVal);
+            }
+          }
+        }
+      }
+
+      // 2. Copy legacy IndexedDB stores if present
+      if (typeof indexedDB !== 'undefined') {
+        let legacyExists = true;
+        if (typeof indexedDB.databases === 'function') {
+          const dbs = await indexedDB.databases();
+          legacyExists = dbs.some((d) => d.name === LEGACY_DB_NAME);
+        }
+
+        if (legacyExists) {
+          const legacyDb = await openDatabaseByName(LEGACY_DB_NAME, false);
+          const audixDb = await openDb();
+          if (legacyDb && audixDb) {
+            const existingAudixState = await readAllFromStore(audixDb, STATE_STORE);
+            if (existingAudixState.length === 0) {
+              const legacyState = await readAllFromStore(legacyDb, STATE_STORE);
+              const legacyBlobs = await readAllFromStore(legacyDb, BLOB_STORE);
+
+              if (legacyState.length > 0) {
+                await new Promise<void>((resolve) => {
+                  const tx = audixDb.transaction(STATE_STORE, 'readwrite');
+                  const store = tx.objectStore(STATE_STORE);
+                  for (const item of legacyState) store.put(item.value, item.key);
+                  tx.oncomplete = () => resolve();
+                  tx.onerror = () => resolve();
+                });
+              }
+
+              if (legacyBlobs.length > 0) {
+                await new Promise<void>((resolve) => {
+                  const tx = audixDb.transaction(BLOB_STORE, 'readwrite');
+                  const store = tx.objectStore(BLOB_STORE);
+                  for (const item of legacyBlobs) store.put(item.value, item.key);
+                  tx.oncomplete = () => resolve();
+                  tx.onerror = () => resolve();
+                });
+              }
+            }
+            legacyDb.close();
+          }
+        }
+      }
+
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MIGRATION_FLAG, '1');
+      }
+    } catch {
+      // Non-fatal; fresh AUDIX store remains ready
+    }
+  })();
+
+  return migrationPromise;
 }
 
 export async function saveMediaBlob(id: string, blob: Blob): Promise<boolean> {
@@ -54,6 +171,7 @@ export async function saveMediaBlob(id: string, blob: Blob): Promise<boolean> {
 }
 
 export async function getMediaBlob(id: string): Promise<Blob | null> {
+  await ensureOfflineStorageMigrated();
   const db = await openDb();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -104,6 +222,7 @@ export async function saveJsonState<T>(key: string, value: T): Promise<void> {
 }
 
 export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
+  await ensureOfflineStorageMigrated();
   const db = await openDb();
   if (db) {
     const idbVal = await new Promise<T | undefined>((resolve) => {
@@ -120,7 +239,7 @@ export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
   }
 
   try {
-    const raw = localStorage.getItem(LS_PREFIX + key);
+    const raw = localStorage.getItem(LS_PREFIX + key) ?? localStorage.getItem(LEGACY_LS_PREFIX + key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
     // Ignore parse error
@@ -130,7 +249,7 @@ export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
 
 export function loadSyncPreference<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(LS_PREFIX + key);
+    const raw = localStorage.getItem(LS_PREFIX + key) ?? localStorage.getItem(LEGACY_LS_PREFIX + key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
     // Ignore

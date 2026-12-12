@@ -44,7 +44,7 @@ export const PWAInstallButton: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold">Install My Music Offline</h3>
+                <h3 className="text-base font-bold">Install AUDIX Offline</h3>
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
@@ -56,7 +56,7 @@ export const PWAInstallButton: React.FC = () => {
               <ol className="text-sm space-y-2 list-decimal list-inside" style={{ color: 'var(--text-secondary)' }}>
                 <li>Tap the <strong>Share</strong> button in Safari.</li>
                 <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-                <li>Launch My Music anytime in airplane mode.</li>
+                <li>Launch AUDIX anytime in airplane mode.</li>
               </ol>
               <button
                 type="button"
