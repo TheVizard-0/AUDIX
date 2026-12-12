@@ -1,0 +1,6 @@
+{
+  "name": "My Music",
+  "description": "Premium offline music player, 10/15/31-band professional audio equalizer, and advanced local video player with seven dual-variant neumorphic themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
