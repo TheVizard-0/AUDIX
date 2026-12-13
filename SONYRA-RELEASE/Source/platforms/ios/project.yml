@@ -12,6 +12,9 @@ targets:
       - path: Assets.xcassets
     info:
       path: Info.plist
+    configFiles:
+      Debug: RustLinkFlags.xcconfig
+      Release: RustLinkFlags.xcconfig
     settings:
       base:
         PRODUCT_NAME: SONYRA
@@ -26,14 +29,26 @@ targets:
           - "$(PROJECT_DIR)/Libs/aarch64-apple-ios"
           - "$(PROJECT_DIR)/../../target/aarch64-apple-ios/release"
         OTHER_LDFLAGS:
+          - "$(inherited)"
           - "-lsonyra_app"
+          - "$(RUST_NATIVE_LDFLAGS)"
+          - "-lc++"
+          - "-ObjC"
           - "-framework AVFoundation"
           - "-framework AVKit"
           - "-framework AudioToolbox"
           - "-framework CoreAudio"
+          - "-framework CoreFoundation"
+          - "-framework CoreGraphics"
+          - "-framework CoreImage"
+          - "-framework CoreText"
+          - "-framework Foundation"
+          - "-framework ImageIO"
           - "-framework MediaPlayer"
           - "-framework Metal"
+          - "-framework MetalKit"
           - "-framework QuartzCore"
+          - "-framework Security"
           - "-framework UIKit"
 schemes:
   SONYRA:

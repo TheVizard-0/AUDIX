@@ -72,14 +72,63 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35, NDK r26)
-        uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
-            ndk;26.3.11579264
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r26)
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "${SDK_DIR}" ]]; then
+            mkdir -p "${SDK_DIR}"
+          fi
+          sudo chown -R "$(id -u):$(id -g)" "${SDK_DIR}"
+
+          SDKMANAGER=""
+          for candidate in \
+            "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" \
+            "${SDK_DIR}"/cmdline-tools/*/bin/sdkmanager \
+            "$(command -v sdkmanager 2>/dev/null || true)"; do
+            if [[ -n "${candidate}" && -x "${candidate}" ]]; then
+              SDKMANAGER="${candidate}"
+              break
+            fi
+          done
+
+          if [[ -z "${SDKMANAGER}" ]]; then
+            echo "ERROR: Android cmdline-tools sdkmanager not found under ${SDK_DIR}/cmdline-tools/*/bin or PATH." >&2
+            exit 1
+          fi
+
+          echo "==> ANDROID_SDK_ROOT=${SDK_DIR}"
+          echo "==> sdkmanager=${SDKMANAGER}"
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
+
+          echo "==> Inspecting SDK repository availability for required packages..."
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;26\.3\.11579264' | head -n 40 || true
+
+          echo "==> Accepting Android SDK licenses..."
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
+
+          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and NDK 26.3.11579264..."
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;26.3.11579264"
+
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
+
+          echo "==> Verifying installed Android SDK/NDK components on disk..."
+          test -x "${SDK_DIR}/platform-tools/adb"
+          test -f "${SDK_DIR}/platforms/android-35/android.jar"
+          test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
+          test -f "${SDK_DIR}/ndk/26.3.11579264/source.properties"
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
+
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
+          echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
+          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -87,14 +136,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Configure Android SDK/NDK environment, accept licenses & install cargo-ndk
-        run: |
-          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
-          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 3.5.4 --locked
       - name: Build unsigned Android artifacts
         run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
       - name: Upload unsigned Android artifacts
@@ -190,14 +233,63 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35, NDK r26)
-        uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
-            ndk;26.3.11579264
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r26)
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "${SDK_DIR}" ]]; then
+            mkdir -p "${SDK_DIR}"
+          fi
+          sudo chown -R "$(id -u):$(id -g)" "${SDK_DIR}"
+
+          SDKMANAGER=""
+          for candidate in \
+            "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" \
+            "${SDK_DIR}"/cmdline-tools/*/bin/sdkmanager \
+            "$(command -v sdkmanager 2>/dev/null || true)"; do
+            if [[ -n "${candidate}" && -x "${candidate}" ]]; then
+              SDKMANAGER="${candidate}"
+              break
+            fi
+          done
+
+          if [[ -z "${SDKMANAGER}" ]]; then
+            echo "ERROR: Android cmdline-tools sdkmanager not found under ${SDK_DIR}/cmdline-tools/*/bin or PATH." >&2
+            exit 1
+          fi
+
+          echo "==> ANDROID_SDK_ROOT=${SDK_DIR}"
+          echo "==> sdkmanager=${SDKMANAGER}"
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
+
+          echo "==> Inspecting SDK repository availability for required packages..."
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;26\.3\.11579264' | head -n 40 || true
+
+          echo "==> Accepting Android SDK licenses..."
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
+
+          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and NDK 26.3.11579264..."
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;26.3.11579264"
+
+          yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
+
+          echo "==> Verifying installed Android SDK/NDK components on disk..."
+          test -x "${SDK_DIR}/platform-tools/adb"
+          test -f "${SDK_DIR}/platforms/android-35/android.jar"
+          test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
+          test -f "${SDK_DIR}/ndk/26.3.11579264/source.properties"
+          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
+
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
+          echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
+          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -205,14 +297,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Configure Android SDK/NDK environment, accept licenses & install cargo-ndk
-        run: |
-          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
-          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
-          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 3.5.4 --locked
       - name: Decode Android release keystore
         env:
           KEYSTORE_B64: ${{ secrets.SONYRA_ANDROID_KEYSTORE_BASE64 }}

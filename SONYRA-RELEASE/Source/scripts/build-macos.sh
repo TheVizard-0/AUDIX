@@ -112,19 +112,28 @@ if [[ -n "${SIGN_IDENTITY}" ]]; then
   codesign --force --timestamp --sign "${SIGN_IDENTITY}" "${OUT_DIR}/SONYRA.dmg"
 fi
 
+if [[ ! -f "${OUT_DIR}/SONYRA.dmg" ]]; then
+  echo "ERROR: Expected macOS disk image not found at ${OUT_DIR}/SONYRA.dmg" >&2
+  exit 1
+fi
+
 if command -v pkgbuild >/dev/null 2>&1; then
   echo "==> [SONYRA macOS] Building optional SONYRA.pkg installer..."
-  PKG_SIGN_ARGS=()
+  PKGBUILD_ARGS=(
+    --component "${APP_BUNDLE}"
+    --install-location /Applications
+    --identifier "com.sonyra.player"
+    --version "1.0.0"
+  )
   if [[ -n "${SONYRA_MACOS_INSTALLER_IDENTITY:-}" ]]; then
-    PKG_SIGN_ARGS+=(--sign "${SONYRA_MACOS_INSTALLER_IDENTITY}")
+    PKGBUILD_ARGS+=(--sign "${SONYRA_MACOS_INSTALLER_IDENTITY}")
   fi
-  pkgbuild \
-    --component "${APP_BUNDLE}" \
-    --install-location /Applications \
-    --identifier "com.sonyra.player" \
-    --version "1.0.0" \
-    "${PKG_SIGN_ARGS[@]}" \
-    "${OUT_DIR}/SONYRA.pkg"
+  PKGBUILD_ARGS+=("${OUT_DIR}/SONYRA.pkg")
+  pkgbuild "${PKGBUILD_ARGS[@]}"
+  if [[ ! -f "${OUT_DIR}/SONYRA.pkg" ]]; then
+    echo "ERROR: Expected macOS installer package not found at ${OUT_DIR}/SONYRA.pkg" >&2
+    exit 1
+  fi
 fi
 
 if [[ -n "${SONYRA_NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
@@ -138,6 +147,16 @@ if [[ -n "${SONYRA_NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
 fi
 
 echo "==> [SONYRA macOS] Writing SHA-256 checksums..."
-(cd "${OUT_DIR}" && shasum -a 256 SONYRA.dmg SONYRA.pkg > SHA256SUMS.txt 2>/dev/null || shasum -a 256 SONYRA.dmg > SHA256SUMS.txt)
+if [[ -f "${OUT_DIR}/SONYRA.pkg" ]]; then
+  (cd "${OUT_DIR}" && shasum -a 256 SONYRA.dmg SONYRA.pkg > SHA256SUMS.txt)
+else
+  (cd "${OUT_DIR}" && shasum -a 256 SONYRA.dmg > SHA256SUMS.txt)
+fi
+
+echo "==> [SONYRA macOS] Verified artifacts in ${OUT_DIR}:"
+ls -lh "${OUT_DIR}/SONYRA.dmg" "${OUT_DIR}/SHA256SUMS.txt"
+if [[ -f "${OUT_DIR}/SONYRA.pkg" ]]; then
+  ls -lh "${OUT_DIR}/SONYRA.pkg"
+fi
 
 echo "==> [SONYRA macOS] Build complete."

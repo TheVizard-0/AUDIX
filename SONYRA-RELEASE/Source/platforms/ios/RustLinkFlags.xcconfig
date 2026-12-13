@@ -1,0 +1,4 @@
+// Auto-populated by SONYRA-RELEASE/Source/scripts/build-ios.sh from
+// `cargo rustc --target aarch64-apple-ios -- --print=native-static-libs`
+// and Cargo build-script native library outputs (Skia static archives, libc++, Apple frameworks).
+RUST_NATIVE_LDFLAGS =
