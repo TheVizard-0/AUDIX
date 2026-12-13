@@ -168,7 +168,7 @@ This compiles both Apple Silicon (`arm64`) and Intel (`x86_64`) binaries, merges
 
 ## 7. Automated 4-Platform CI (GitHub Actions)
 
-`SONYRA-RELEASE/Source/.github/workflows/release.yml` automatically builds all four platforms on GitHub-hosted `ubuntu-latest`, `macos-14`, and `windows-latest` runners on every `v*` tag push or manual `workflow_dispatch`.
+`.github/workflows/sonyra-release.yml` (mirrored in `SONYRA-RELEASE/Source/.github/workflows/release.yml`) automatically runs Rust stable validation and builds all four platforms on GitHub-hosted `ubuntu-latest`, `macos-15`, and `windows-latest` runners.
 
 Configure these optional repository secrets to enable release signing in CI:
 - **Android:** `SONYRA_ANDROID_KEYSTORE_BASE64`, `SONYRA_ANDROID_KEYSTORE_PASSWORD`, `SONYRA_ANDROID_KEY_ALIAS`, `SONYRA_ANDROID_KEY_PASSWORD`

@@ -72,7 +72,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35, NDK r26)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;26.3.11579264
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -80,13 +87,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Install Android NDK r26 & cargo-ndk
+      - name: Configure Android SDK/NDK environment, accept licenses & install cargo-ndk
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "ndk;26.3.11579264" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           cargo install cargo-ndk --version 3.5.4 --locked
       - name: Build unsigned Android artifacts
         run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
@@ -103,7 +110,7 @@ jobs:
   ci-ios-unsigned:
     name: iOS Unsigned CI (Verification XCArchive only — no IPA)
     needs: rust-validation
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -148,7 +155,7 @@ jobs:
   ci-macos-unsigned:
     name: macOS Unsigned CI (Ad-hoc Universal App, DMG, PKG)
     needs: rust-validation
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -183,7 +190,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35, NDK r26)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;26.3.11579264
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
@@ -191,14 +205,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Install Android NDK r26 & cargo-ndk
+      - name: Configure Android SDK/NDK environment, accept licenses & install cargo-ndk
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "ndk;26.3.11579264" "platforms;android-35" "build-tools;35.0.0"
           echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
           echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           cargo install cargo-ndk --version 3.5.4 --locked
       - name: Decode Android release keystore
         env:
@@ -230,7 +243,7 @@ jobs:
     name: Release iOS Signed (XCArchive + Signed IPA)
     needs: rust-validation
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -320,7 +333,7 @@ jobs:
     name: Release macOS Signed & Notarized (Universal App, DMG, PKG)
     needs: rust-validation
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
