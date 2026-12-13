@@ -30,6 +30,7 @@ log.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.9", features = ["backend-android-activity-06", "renderer-software"] }
+android-activity = { version = "0.6", features = ["native-activity"] }
 
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winres = "0.1"

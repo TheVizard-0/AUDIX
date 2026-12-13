@@ -235,7 +235,14 @@ pub fn run_sonyra_app_with_data_dir(
     ui.run()
 }
 
-/// Android native entrypoint invoked by `android-activity` / Slint Android backend.
+/// Explicitly link `android_activity` into the `sonyra_app` `cdylib` so its
+/// `native-activity` glue (`ANativeActivity_onCreate`) is retained and exported
+/// in `.dynsym` to bootstrap `android_main`.
+#[cfg(target_os = "android")]
+extern crate android_activity;
+
+/// Android native entrypoint invoked by `android-activity` (`ANativeActivity_onCreate`)
+/// and wired to the Slint Android backend.
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {

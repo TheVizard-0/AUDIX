@@ -61,8 +61,11 @@ rm -rf "${JNILIBS_DIR}"
 mkdir -p "${JNILIBS_DIR}"
 (
   cd "${SOURCE_DIR}"
-  CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS:+${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS} }-C link-arg=-Wl,-z,max-page-size=16384" \
-  CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS:+${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS} }-C link-arg=-Wl,-z,max-page-size=16384" \
+  CARGO_PROFILE_RELEASE_LTO=false \
+  CARGO_PROFILE_RELEASE_STRIP=debuginfo \
+  CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS:+${CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS} }-C link-arg=-Wl,-u,ANativeActivity_onCreate -C link-arg=-Wl,-z,max-page-size=16384" \
+  CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="${CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS:+${CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS} }-C link-arg=-Wl,-u,ANativeActivity_onCreate" \
+  CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS:+${CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS} }-C link-arg=-Wl,-u,ANativeActivity_onCreate -C link-arg=-Wl,-z,max-page-size=16384" \
   cargo ndk \
     -t arm64-v8a \
     -t armeabi-v7a \
@@ -115,11 +118,20 @@ for pair in \
   if [[ -n "${READELF_TOOL}" && -x "${READELF_TOOL}" ]]; then
     echo "    [${abi}] DT_NEEDED dependencies:"
     "${READELF_TOOL}" -d "${so_path}" | grep NEEDED || true
-    if ! "${READELF_TOOL}" --dyn-syms "${so_path}" | grep -q 'ANativeActivity_onCreate'; then
-      echo "ERROR: ${so_path} does not export ANativeActivity_onCreate required by NativeActivity." >&2
+    echo "    [${abi}] Exported NativeActivity & Rust entrypoints:"
+    "${READELF_TOOL}" --dyn-syms --wide "${so_path}" | grep -E 'ANativeActivity_onCreate|android_main' || true
+    if ! "${READELF_TOOL}" --dyn-syms --wide "${so_path}" | grep -Eq 'FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+ANativeActivity_onCreate([[:space:]]|$)'; then
+      echo "ERROR: ${so_path} does not export defined GLOBAL FUNC ANativeActivity_onCreate required by NativeActivity." >&2
       exit 1
     fi
-    echo "    [${abi}] Verified ANativeActivity_onCreate export."
+    if ! "${READELF_TOOL}" --dyn-syms --wide "${so_path}" | grep -Eq 'FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+android_main([[:space:]]|$)'; then
+      echo "ERROR: ${so_path} does not export defined GLOBAL FUNC android_main required by android-activity." >&2
+      exit 1
+    fi
+    echo "    [${abi}] Verified GLOBAL FUNC exports: ANativeActivity_onCreate & android_main."
+  else
+    echo "ERROR: llvm-readelf / readelf not found; cannot verify NativeActivity ELF exports." >&2
+    exit 1
   fi
 done
 
@@ -202,6 +214,19 @@ if [[ -f "${RELEASE_AAB}" ]]; then
 else
   echo "ERROR: Expected release AAB not found at ${RELEASE_AAB}" >&2
   exit 1
+fi
+
+if command -v unzip >/dev/null 2>&1; then
+  echo "==> [SONYRA Android] Verifying multi-ABI native libraries across packaged APK & AAB..."
+  for abi in arm64-v8a armeabi-v7a x86_64; do
+    unzip -l "${OUT_DIR}/SONYRA.apk" | grep -q "lib/${abi}/libsonyra_app.so" || { echo "ERROR: SONYRA.apk missing lib/${abi}/libsonyra_app.so" >&2; exit 1; }
+    unzip -l "${OUT_DIR}/SONYRA.apk" | grep -q "lib/${abi}/libc++_shared.so" || { echo "ERROR: SONYRA.apk missing lib/${abi}/libc++_shared.so" >&2; exit 1; }
+    unzip -l "${OUT_DIR}/SONYRA-release.apk" | grep -q "lib/${abi}/libsonyra_app.so" || { echo "ERROR: SONYRA-release.apk missing lib/${abi}/libsonyra_app.so" >&2; exit 1; }
+    unzip -l "${OUT_DIR}/SONYRA-release.apk" | grep -q "lib/${abi}/libc++_shared.so" || { echo "ERROR: SONYRA-release.apk missing lib/${abi}/libc++_shared.so" >&2; exit 1; }
+    unzip -l "${OUT_DIR}/SONYRA-release.aab" | grep -q "base/lib/${abi}/libsonyra_app.so" || { echo "ERROR: SONYRA-release.aab missing base/lib/${abi}/libsonyra_app.so" >&2; exit 1; }
+    unzip -l "${OUT_DIR}/SONYRA-release.aab" | grep -q "base/lib/${abi}/libc++_shared.so" || { echo "ERROR: SONYRA-release.aab missing base/lib/${abi}/libc++_shared.so" >&2; exit 1; }
+  done
+  echo "    Verified arm64-v8a, armeabi-v7a, and x86_64 native libraries in APK and AAB."
 fi
 
 if [[ -n "${SONYRA_KEYSTORE_PATH:-}" ]] && command -v apksigner >/dev/null 2>&1; then
