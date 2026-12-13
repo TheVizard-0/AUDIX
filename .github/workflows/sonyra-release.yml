@@ -24,10 +24,10 @@ env:
 
 jobs:
   # ============================================================================
-  # 1. MANDATORY RUST 1.85 WORKSPACE VALIDATION (NO SECRETS REQUIRED)
+  # 1. MANDATORY RUST STABLE WORKSPACE VALIDATION (NO SECRETS REQUIRED)
   # ============================================================================
   rust-validation:
-    name: Rust 1.85 Workspace Validation (metadata, check, test)
+    name: Rust Stable Workspace Validation (metadata, check, test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
             libwayland-dev \
             libxcb-shape0-dev \
             libxcb-xfixes0-dev
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: SONYRA-RELEASE/Source -> target
@@ -73,7 +73,7 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - uses: android-actions/setup-android@v3
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - name: Install Linux host audio headers for pre-build Cargo tests
@@ -106,7 +106,7 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
       - name: Install XcodeGen
@@ -125,7 +125,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
       - name: Install NSIS
@@ -151,7 +151,7 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Build ad-hoc Universal macOS App, DMG & PKG
@@ -184,7 +184,7 @@ jobs:
         with:
           gradle-version: "8.10.2"
       - uses: android-actions/setup-android@v3
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - name: Install Linux host audio headers for pre-build Cargo tests
@@ -233,7 +233,7 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
       - name: Install XcodeGen
@@ -281,7 +281,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
       - name: Install NSIS
@@ -323,7 +323,7 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.85.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - name: Import macOS Developer ID certificate & notarization profile

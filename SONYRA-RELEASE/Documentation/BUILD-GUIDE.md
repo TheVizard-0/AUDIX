@@ -46,7 +46,7 @@ SONYRA-RELEASE/
 
 ## 2. Common Rust Prerequisites (All Platforms)
 
-Install Rust via `rustup` (Rust 1.85+ stable, required for `edition2024` dependency manifests):
+Install the latest **stable** Rust toolchain via `rustup`:
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
