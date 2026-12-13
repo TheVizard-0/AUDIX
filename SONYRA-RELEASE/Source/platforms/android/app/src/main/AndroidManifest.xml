@@ -26,8 +26,8 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
-            android:name="android.app.NativeActivity"
-            android:configChanges="orientation|keyboardHidden|screenSize|smallestScreenSize|screenLayout|density"
+            android:name=".SonyraActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true">

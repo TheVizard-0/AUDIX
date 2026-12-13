@@ -5,12 +5,34 @@ use sonyra_core::{
 use sonyra_media::{create_platform_video_backend, AudioEngine};
 use sonyra_storage::SonyraStorage;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 slint::include_modules!();
 
 pub fn run_sonyra_app() -> Result<(), slint::PlatformError> {
-    let storage = SonyraStorage::open_default().expect("Failed to initialize SONYRA SQLite store");
+    run_sonyra_app_with_data_dir(None)
+}
+
+pub fn run_sonyra_app_with_data_dir(
+    data_dir: Option<PathBuf>,
+) -> Result<(), slint::PlatformError> {
+    let storage = match SonyraStorage::open_with_dir(data_dir) {
+        Ok(store) => {
+            platform_log_info(&format!(
+                "SONYRA SQLite initialized at {}",
+                store.data_dir().display()
+            ));
+            store
+        }
+        Err(err) => {
+            platform_log_error(&format!(
+                "SONYRA SQLite store init failed ({err}); falling back to in-memory database"
+            ));
+            SonyraStorage::open_in_memory()
+                .expect("Failed to initialize in-memory SONYRA SQLite fallback")
+        }
+    };
     let prefs = storage.load_preferences();
     let eq_state = storage.load_eq_state();
     let custom_presets = storage.load_custom_presets().unwrap_or_default();
@@ -23,7 +45,9 @@ pub fn run_sonyra_app() -> Result<(), slint::PlatformError> {
     let video_backend = create_platform_video_backend();
     let video_caps = video_backend.capabilities();
 
+    platform_log_info("SONYRA creating SonyraWindow");
     let ui = SonyraWindow::new()?;
+    platform_log_info("SONYRA SonyraWindow created successfully");
 
     // Sync initial theme & appearance state
     ui.set_theme_index(theme_id_to_index(prefs.theme_id));
@@ -207,6 +231,7 @@ pub fn run_sonyra_app() -> Result<(), slint::PlatformError> {
         });
     }
 
+    platform_log_info("SONYRA entering Slint UI event loop");
     ui.run()
 }
 
@@ -214,8 +239,68 @@ pub fn run_sonyra_app() -> Result<(), slint::PlatformError> {
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
-    slint::android::init(app).expect("Failed to initialize Slint Android backend");
-    let _ = run_sonyra_app();
+    std::panic::set_hook(Box::new(|panic_info| {
+        platform_log_error(&format!("SONYRA Rust panic: {panic_info}"));
+    }));
+
+    let data_dir = app
+        .internal_data_path()
+        .or_else(|| app.external_data_path());
+
+    match &data_dir {
+        Some(dir) => platform_log_info(&format!(
+            "SONYRA android_main starting with sandbox dir: {}",
+            dir.display()
+        )),
+        None => platform_log_error(
+            "SONYRA android_main: internal_data_path() and external_data_path() returned None",
+        ),
+    }
+
+    if let Err(err) = slint::android::init(app) {
+        platform_log_error(&format!("Failed to initialize Slint Android backend: {err}"));
+        return;
+    }
+
+    if let Err(err) = run_sonyra_app_with_data_dir(data_dir) {
+        platform_log_error(&format!("SONYRA Slint event loop failed: {err}"));
+    }
+}
+
+#[cfg(target_os = "android")]
+#[link(name = "log")]
+extern "C" {
+    fn __android_log_write(
+        prio: std::os::raw::c_int,
+        tag: *const std::os::raw::c_char,
+        text: *const std::os::raw::c_char,
+    ) -> std::os::raw::c_int;
+}
+
+#[cfg(target_os = "android")]
+fn write_android_log(prio: std::os::raw::c_int, message: &str) {
+    if let (Ok(tag), Ok(text)) = (
+        std::ffi::CString::new("SONYRA"),
+        std::ffi::CString::new(message.replace('\0', " ")),
+    ) {
+        unsafe {
+            __android_log_write(prio, tag.as_ptr(), text.as_ptr());
+        }
+    }
+}
+
+fn platform_log_info(message: &str) {
+    #[cfg(target_os = "android")]
+    write_android_log(4, message);
+    #[cfg(not(target_os = "android"))]
+    log::info!("{message}");
+}
+
+fn platform_log_error(message: &str) {
+    #[cfg(target_os = "android")]
+    write_android_log(6, message);
+    #[cfg(not(target_os = "android"))]
+    log::error!("{message}");
 }
 
 /// iOS C ABI entrypoint invoked by Swift `AppDelegate` / `SceneDelegate`.

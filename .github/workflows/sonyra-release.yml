@@ -146,6 +146,7 @@ jobs:
           name: SONYRA-Android-Unsigned
           path: |
             SONYRA-RELEASE/Android/SONYRA.apk
+            SONYRA-RELEASE/Android/SONYRA-release-debugsigned.apk
             SONYRA-RELEASE/Android/SONYRA-release.apk
             SONYRA-RELEASE/Android/SONYRA-release.aab
             SONYRA-RELEASE/Android/SHA256SUMS.txt

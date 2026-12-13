@@ -37,6 +37,33 @@ impl SonyraStorage {
         Self::open_at(&data_dir)
     }
 
+    /// Opens the SQLite store inside an explicitly provided platform sandbox directory
+    /// (such as Android `AndroidApp::internal_data_path()`), falling back to `open_default()`
+    /// when `None` is supplied.
+    pub fn open_with_dir(base_dir: Option<PathBuf>) -> Result<Self, StorageError> {
+        match base_dir {
+            Some(dir) => {
+                let target_dir = dir.join("sonyra_data");
+                fs::create_dir_all(&target_dir)?;
+                Self::migrate_legacy_if_needed(&target_dir);
+                Self::open_at(&target_dir)
+            }
+            None => Self::open_default(),
+        }
+    }
+
+    /// Emergency in-memory SQLite fallback so the UI can still launch even if
+    /// filesystem storage is temporarily unavailable.
+    pub fn open_in_memory() -> Result<Self, StorageError> {
+        let conn = Connection::open_in_memory()?;
+        let storage = Self {
+            conn,
+            data_dir: std::env::temp_dir(),
+        };
+        storage.init_schema()?;
+        Ok(storage)
+    }
+
     pub fn open_at(data_dir: &Path) -> Result<Self, StorageError> {
         fs::create_dir_all(data_dir)?;
         let db_path = data_dir.join("sonyra_library.sqlite");
@@ -57,6 +84,11 @@ impl SonyraStorage {
     }
 
     fn resolve_data_dir() -> Result<PathBuf, StorageError> {
+        if let Some(custom) = std::env::var_os("SONYRA_DATA_DIR") {
+            if !custom.is_empty() {
+                return Ok(PathBuf::from(custom));
+            }
+        }
         if let Some(proj) = ProjectDirs::from("com", "sonyra", "SONYRA") {
             return Ok(proj.data_local_dir().to_path_buf());
         }
