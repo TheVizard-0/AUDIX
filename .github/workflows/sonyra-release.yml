@@ -1,0 +1,369 @@
+name: SONYRA CI Validation & 4-Platform Builds
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      build_signed_release:
+        description: "Run signed release jobs (requires platform signing secrets)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ============================================================================
+  # 1. MANDATORY RUST 1.82 WORKSPACE VALIDATION (NO SECRETS REQUIRED)
+  # ============================================================================
+  rust-validation:
+    name: Rust 1.82 Workspace Validation (metadata, check, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux audio & Slint build libraries for workspace check
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+      - uses: dtolnay/rust-toolchain@1.82.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: SONYRA-RELEASE/Source -> target
+      - name: Verify Cargo workspace metadata
+        working-directory: SONYRA-RELEASE/Source
+        run: cargo metadata --no-deps --format-version 1 > /dev/null
+      - name: Type-check entire Rust + Slint workspace
+        working-directory: SONYRA-RELEASE/Source
+        run: cargo check --workspace
+      - name: Run core, 31-band DSP, and SQLite unit tests
+        working-directory: SONYRA-RELEASE/Source
+        run: cargo test --workspace --exclude sonyra-app
+
+  # ============================================================================
+  # 2. UNSIGNED DEVELOPMENT CI BUILDS (RUN ON PUSH / PR — ZERO SECRETS REQUIRED)
+  # ============================================================================
+  ci-android-unsigned:
+    name: Android Unsigned CI (Debug APK + Unsigned Release APK/AAB)
+    needs: rust-validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install Linux host audio headers for pre-build Cargo tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+      - name: Install Android NDK r26 & cargo-ndk
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "ndk;26.3.11579264" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Build unsigned Android artifacts
+        run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
+      - name: Upload unsigned Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-Android-Unsigned
+          path: |
+            SONYRA-RELEASE/Android/SONYRA.apk
+            SONYRA-RELEASE/Android/SONYRA-release.apk
+            SONYRA-RELEASE/Android/SONYRA-release.aab
+            SONYRA-RELEASE/Android/SHA256SUMS.txt
+
+  ci-ios-unsigned:
+    name: iOS Unsigned CI (Verification XCArchive only — no IPA)
+    needs: rust-validation
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-apple-ios
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build unsigned iOS XCArchive (skips IPA export)
+        run: bash SONYRA-RELEASE/Source/scripts/build-ios.sh
+      - name: Upload unsigned iOS XCArchive
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-iOS-Unsigned-Archive
+          path: SONYRA-RELEASE/iOS/SONYRA.xcarchive
+
+  ci-windows-unsigned:
+    name: Windows Unsigned CI (SONYRA.exe + NSIS Setup + MSIX)
+    needs: rust-validation
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y
+      - name: Build unsigned Windows artifacts
+        shell: pwsh
+        run: ./SONYRA-RELEASE/Source/scripts/build-windows.ps1
+      - name: Upload unsigned Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-Windows-Unsigned
+          path: |
+            SONYRA-RELEASE/Windows/SONYRA.exe
+            SONYRA-RELEASE/Windows/SONYRA-Setup.exe
+            SONYRA-RELEASE/Windows/SONYRA.msix
+            SONYRA-RELEASE/Windows/SHA256SUMS.txt
+          if-no-files-found: warn
+
+  ci-macos-unsigned:
+    name: macOS Unsigned CI (Ad-hoc Universal App, DMG, PKG)
+    needs: rust-validation
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build ad-hoc Universal macOS App, DMG & PKG
+        run: bash SONYRA-RELEASE/Source/scripts/build-macos.sh
+      - name: Upload unsigned macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-macOS-Unsigned
+          path: |
+            SONYRA-RELEASE/macOS/SONYRA.dmg
+            SONYRA-RELEASE/macOS/SONYRA.pkg
+            SONYRA-RELEASE/macOS/SHA256SUMS.txt
+          if-no-files-found: warn
+
+  # ============================================================================
+  # 3. SIGNED RELEASE JOBS (TAGS v* OR MANUAL DISPATCH WITH build_signed_release)
+  # ============================================================================
+  release-android-signed:
+    name: Release Android Signed (APK + AAB)
+    needs: rust-validation
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: Install Linux host audio headers for pre-build Cargo tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
+      - name: Install Android NDK r26 & cargo-ndk
+        run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME}}"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "ndk;26.3.11579264" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
+          cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Decode Android release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.SONYRA_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -z "${KEYSTORE_B64}" ]]; then
+            echo "ERROR: SONYRA_ANDROID_KEYSTORE_BASE64 secret is required for signed Android release." >&2
+            exit 1
+          fi
+          echo "${KEYSTORE_B64}" | base64 --decode > "${{ runner.temp }}/sonyra-release.jks"
+          echo "SONYRA_KEYSTORE_PATH=${{ runner.temp }}/sonyra-release.jks" >> "$GITHUB_ENV"
+      - name: Build & verify signed Android APK & AAB
+        env:
+          SONYRA_KEYSTORE_PASSWORD: ${{ secrets.SONYRA_ANDROID_KEYSTORE_PASSWORD }}
+          SONYRA_KEY_ALIAS: ${{ secrets.SONYRA_ANDROID_KEY_ALIAS }}
+          SONYRA_KEY_PASSWORD: ${{ secrets.SONYRA_ANDROID_KEY_PASSWORD }}
+        run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
+      - name: Upload signed Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-Android-Signed
+          path: |
+            SONYRA-RELEASE/Android/SONYRA.apk
+            SONYRA-RELEASE/Android/SONYRA-release.apk
+            SONYRA-RELEASE/Android/SONYRA-release.aab
+            SONYRA-RELEASE/Android/SHA256SUMS.txt
+
+  release-ios-signed:
+    name: Release iOS Signed (XCArchive + Signed IPA)
+    needs: rust-validation
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-apple-ios
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Import Apple Distribution certificate & provisioning profile
+        env:
+          CERT_P12_B64: ${{ secrets.SONYRA_IOS_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.SONYRA_IOS_CERT_PASSWORD }}
+          PROFILE_B64: ${{ secrets.SONYRA_IOS_PROVISION_PROFILE_BASE64 }}
+          PROFILE_NAME: ${{ secrets.SONYRA_IOS_PROVISION_PROFILE_NAME }}
+          TEAM_ID: ${{ secrets.SONYRA_APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "${CERT_P12_B64}" || -z "${PROFILE_B64}" || -z "${TEAM_ID}" || -z "${PROFILE_NAME}" ]]; then
+            echo "ERROR: Missing required iOS signing secrets (SONYRA_APPLE_TEAM_ID, SONYRA_IOS_CERT_P12_BASE64, SONYRA_IOS_CERT_PASSWORD, SONYRA_IOS_PROVISION_PROFILE_BASE64, SONYRA_IOS_PROVISION_PROFILE_NAME)." >&2
+            exit 1
+          fi
+          KEYCHAIN="${RUNNER_TEMP}/sonyra-ios.keychain-db"
+          security create-keychain -p "temp-keychain" "${KEYCHAIN}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN}"
+          security unlock-keychain -p "temp-keychain" "${KEYCHAIN}"
+          echo "${CERT_P12_B64}" | base64 --decode > "${RUNNER_TEMP}/ios-dist.p12"
+          security import "${RUNNER_TEMP}/ios-dist.p12" -P "${CERT_PASS}" -A -t cert -f pkcs12 -k "${KEYCHAIN}"
+          security list-keychain -d user -s "${KEYCHAIN}"
+          mkdir -p "${HOME}/Library/MobileDevice/Provisioning Profiles"
+          echo "${PROFILE_B64}" | base64 --decode > "${HOME}/Library/MobileDevice/Provisioning Profiles/sonyra.mobileprovision"
+          /usr/libexec/PlistBuddy -c "Set :teamID ${TEAM_ID}" SONYRA-RELEASE/Source/platforms/ios/ExportOptions.plist
+          /usr/libexec/PlistBuddy -c "Set :provisioningProfiles:com.sonyra.player ${PROFILE_NAME}" SONYRA-RELEASE/Source/platforms/ios/ExportOptions.plist
+      - name: Archive & export signed SONYRA.ipa
+        env:
+          SONYRA_APPLE_TEAM_ID: ${{ secrets.SONYRA_APPLE_TEAM_ID }}
+        run: bash SONYRA-RELEASE/Source/scripts/build-ios.sh
+      - name: Upload signed iOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-iOS-Signed
+          path: |
+            SONYRA-RELEASE/iOS/SONYRA.xcarchive
+            SONYRA-RELEASE/iOS/SONYRA.ipa
+            SONYRA-RELEASE/iOS/SHA256SUMS.txt
+
+  release-windows-signed:
+    name: Release Windows Signed (EXE + NSIS Setup + MSIX)
+    needs: rust-validation
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y
+      - name: Decode Windows Authenticode PFX certificate (if configured)
+        shell: pwsh
+        env:
+          PFX_B64: ${{ secrets.SONYRA_WIN_PFX_BASE64 }}
+        run: |
+          if ($env:PFX_B64) {
+            $pfxPath = Join-Path $env:RUNNER_TEMP "sonyra-win.pfx"
+            [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:PFX_B64))
+            "SONYRA_WIN_PFX_PATH=$pfxPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          } else {
+            throw "SONYRA_WIN_PFX_BASE64 secret is required for signed Windows release."
+          }
+      - name: Build & sign SONYRA.exe, SONYRA-Setup.exe & SONYRA.msix
+        shell: pwsh
+        env:
+          SONYRA_LIBMPV_DLL: ${{ vars.SONYRA_LIBMPV_DLL }}
+          SONYRA_WIN_PFX_PASSWORD: ${{ secrets.SONYRA_WIN_PFX_PASSWORD }}
+        run: ./SONYRA-RELEASE/Source/scripts/build-windows.ps1
+      - name: Upload signed Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-Windows-Signed
+          path: |
+            SONYRA-RELEASE/Windows/SONYRA.exe
+            SONYRA-RELEASE/Windows/SONYRA-Setup.exe
+            SONYRA-RELEASE/Windows/SONYRA.msix
+            SONYRA-RELEASE/Windows/SHA256SUMS.txt
+          if-no-files-found: warn
+
+  release-macos-signed:
+    name: Release macOS Signed & Notarized (Universal App, DMG, PKG)
+    needs: rust-validation
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.82.0
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Import macOS Developer ID certificate & notarization profile
+        env:
+          CERT_P12_B64: ${{ secrets.SONYRA_MACOS_CERT_P12_BASE64 }}
+          CERT_PASS: ${{ secrets.SONYRA_MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.SONYRA_APPLE_ID }}
+          TEAM_ID: ${{ secrets.SONYRA_APPLE_TEAM_ID }}
+          APP_PASS: ${{ secrets.SONYRA_APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [[ -z "${CERT_P12_B64}" ]]; then
+            echo "ERROR: SONYRA_MACOS_CERT_P12_BASE64 secret is required for signed macOS release." >&2
+            exit 1
+          fi
+          KEYCHAIN="${RUNNER_TEMP}/sonyra-macos.keychain-db"
+          security create-keychain -p "temp-keychain" "${KEYCHAIN}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN}"
+          security unlock-keychain -p "temp-keychain" "${KEYCHAIN}"
+          echo "${CERT_P12_B64}" | base64 --decode > "${RUNNER_TEMP}/macos-devid.p12"
+          security import "${RUNNER_TEMP}/macos-devid.p12" -P "${CERT_PASS}" -A -t cert -f pkcs12 -k "${KEYCHAIN}"
+          security list-keychain -d user -s "${KEYCHAIN}"
+          if [[ -n "${APPLE_ID}" && -n "${TEAM_ID}" && -n "${APP_PASS}" ]]; then
+            xcrun notarytool store-credentials "sonyra-notary" \
+              --apple-id "${APPLE_ID}" \
+              --team-id "${TEAM_ID}" \
+              --password "${APP_PASS}" \
+              --keychain "${KEYCHAIN}"
+            echo "SONYRA_NOTARY_KEYCHAIN_PROFILE=sonyra-notary" >> "$GITHUB_ENV"
+          fi
+      - name: Build, sign & notarize Universal macOS App, DMG & PKG
+        env:
+          SONYRA_MACOS_SIGN_IDENTITY: ${{ secrets.SONYRA_MACOS_SIGN_IDENTITY }}
+          SONYRA_MACOS_INSTALLER_IDENTITY: ${{ secrets.SONYRA_MACOS_INSTALLER_IDENTITY }}
+        run: bash SONYRA-RELEASE/Source/scripts/build-macos.sh
+      - name: Upload signed macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-macOS-Signed
+          path: |
+            SONYRA-RELEASE/macOS/SONYRA.dmg
+            SONYRA-RELEASE/macOS/SONYRA.pkg
+            SONYRA-RELEASE/macOS/SHA256SUMS.txt
+          if-no-files-found: warn

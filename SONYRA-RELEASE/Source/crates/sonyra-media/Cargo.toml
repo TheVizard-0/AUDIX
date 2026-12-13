@@ -1,0 +1,18 @@
+[package]
+name = "sonyra-media"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Offline local media scanner (Lofty), Symphonia+cpal audio playback engine, and platform video backends (Media3, AVFoundation, libmpv)."
+
+[dependencies]
+sonyra-core = { path = "../sonyra-core" }
+sonyra-dsp = { path = "../sonyra-dsp" }
+symphonia.workspace = true
+lofty.workspace = true
+cpal.workspace = true
+walkdir.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+log.workspace = true

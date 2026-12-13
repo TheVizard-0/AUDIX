@@ -1,0 +1,337 @@
+import { SonyraTheme } from "theme.slint";
+import { FloatingNeumorphicPlayer } from "components/floating_player.slint";
+
+export component SonyraWindow inherits Window {
+    title: "SONYRA";
+    preferred-width: 1200px;
+    preferred-height: 780px;
+    min-width: 360px;
+    min-height: 640px;
+    background: SonyraTheme.bg-canvas;
+
+    in-out property <int> active-tab: 0; // 0: Home, 1: Music, 2: Videos, 3: Equalizer, 4: Settings
+    in-out property <int> now-playing-mode: 0; // 0: Artwork, 1: Spectrum, 2: Lyrics
+    in-out property <bool> show-now-playing: false;
+    in-out property <bool> is-playing: false;
+    in-out property <int> track-count: 0;
+    in-out property <int> video-count: 0;
+    in-out property <string> active-track-title: "SONYRA Studio Ready";
+    in-out property <string> active-track-subtitle: "100% Offline Local Media";
+    in-out property <string> video-backend-label: "Native Hardware Video";
+    in-out property <string> status-toast: "";
+
+    // Equalizer reactive properties
+    in-out property <bool> eq-enabled: true;
+    in-out property <int> eq-band-count: 10;
+    in-out property <float> eq-preamp: 0.0;
+    in-out property <float> eq-bass-boost: 0.0;
+    in-out property <float> eq-treble: 0.0;
+    in-out property <int> eq-virtualizer: 0;
+    in-out property <[string]> quick-preset-names: [
+        "Normal", "Bass Boost", "Pop", "Rock", "Classical",
+        "Jazz", "Dance", "Vocal", "Hip-Hop", "Treble Boost"
+    ];
+
+    // Theme bindings bridged to Rust
+    in-out property <int> theme-index <=> SonyraTheme.theme-index;
+    in-out property <int> appearance-mode <=> SonyraTheme.appearance-mode;
+
+    callback toggle-play-pause();
+    callback previous-track();
+    callback next-track();
+    callback select-band-count(int);
+    callback toggle-eq-enabled(bool);
+    callback export-presets();
+    callback import-presets-from-path(string);
+    callback select-theme(int, int);
+
+    HorizontalLayout {
+        // Desktop Sidebar Navigation Rail (auto-collapses cleanly on narrow mobile screens)
+        if root.width >= 840px: Rectangle {
+            width: 240px;
+            background: SonyraTheme.bg-surface;
+            border-width: 1px;
+            border-color: SonyraTheme.border-subtle;
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: SonyraTheme.bg-inset;
+                        border-width: 1px;
+                        border-color: SonyraTheme.border-subtle;
+                        Text {
+                            text: "S";
+                            color: SonyraTheme.accent;
+                            font-size: 18px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: "SONYRA";
+                        color: SonyraTheme.text-primary;
+                        font-size: 19px;
+                        font-weight: 800;
+                        letter-spacing: 2px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { height: 12px; }
+
+                for nav[idx] in ["Home", "Music", "Videos", "Equalizer", "Settings"]: Rectangle {
+                    height: 44px;
+                    border-radius: 14px;
+                    background: root.active-tab == idx ? SonyraTheme.bg-inset : transparent;
+                    TouchArea { clicked => { root.active-tab = idx; } }
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        Text {
+                            text: nav;
+                            color: root.active-tab == idx ? SonyraTheme.accent : SonyraTheme.text-secondary;
+                            font-size: 14px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Main Viewport + Classic Floating Neumorphic Player
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 24px;
+            spacing: 20px;
+
+            // Active Tab Content Surface
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 24px;
+                background: SonyraTheme.bg-surface;
+                border-width: 1px;
+                border-color: SonyraTheme.border-subtle;
+
+                VerticalLayout {
+                    padding: 24px;
+                    spacing: 16px;
+
+                    if root.active-tab == 0: VerticalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: "SONYRA Offline Library";
+                            color: SonyraTheme.text-primary;
+                            font-size: 24px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.track-count + " local songs · " + root.video-count + " local videos · 100% offline";
+                            color: SonyraTheme.text-secondary;
+                            font-size: 13px;
+                        }
+                    }
+
+                    if root.active-tab == 1: VerticalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: "Music Library";
+                            color: SonyraTheme.text-primary;
+                            font-size: 22px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Songs · Albums · Artists · Folders · Playlists · Favourites · Queue";
+                            color: SonyraTheme.text-secondary;
+                            font-size: 13px;
+                        }
+                    }
+
+                    if root.active-tab == 2: VerticalLayout {
+                        spacing: 10px;
+                        Text {
+                            text: "Offline Video Player";
+                            color: SonyraTheme.text-primary;
+                            font-size: 22px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Active native video backend: " + root.video-backend-label;
+                            color: SonyraTheme.text-secondary;
+                            font-size: 13px;
+                        }
+                    }
+
+                    if root.active-tab == 3: VerticalLayout {
+                        spacing: 14px;
+                        Text {
+                            text: "Equalizer Studio (" + root.eq-band-count + "-Band Real-Time Rust DSP)";
+                            color: SonyraTheme.text-primary;
+                            font-size: 22px;
+                            font-weight: 700;
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            for bands in [10, 15, 31]: Rectangle {
+                                width: 96px;
+                                height: 40px;
+                                border-radius: 12px;
+                                background: root.eq-band-count == bands ? SonyraTheme.accent : SonyraTheme.bg-inset;
+                                TouchArea { clicked => { root.select-band-count(bands); } }
+                                Text {
+                                    text: bands + "-Band";
+                                    color: root.eq-band-count == bands ? SonyraTheme.accent-contrast : SonyraTheme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                width: 170px;
+                                height: 40px;
+                                border-radius: 12px;
+                                background: SonyraTheme.bg-inset;
+                                TouchArea { clicked => { root.export-presets(); } }
+                                Text {
+                                    text: "Export .sonyra.json";
+                                    color: SonyraTheme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Text {
+                            text: "Preamp " + root.eq-preamp + " dB · Bass " + root.eq-bass-boost + " dB · Treble " + root.eq-treble + " dB · Virtualizer " + root.eq-virtualizer + "%";
+                            color: SonyraTheme.text-secondary;
+                            font-size: 13px;
+                        }
+                    }
+
+                    if root.active-tab == 4: VerticalLayout {
+                        spacing: 14px;
+                        Text {
+                            text: "Settings & Theme Studio (7 Dual-Variant Themes)";
+                            color: SonyraTheme.text-primary;
+                            font-size: 22px;
+                            font-weight: 700;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for mode-label[m-idx] in ["System Default", "Light", "Dark"]: Rectangle {
+                                width: 124px;
+                                height: 38px;
+                                border-radius: 12px;
+                                background: root.appearance-mode == m-idx ? SonyraTheme.accent : SonyraTheme.bg-inset;
+                                TouchArea { clicked => { root.select-theme(root.theme-index, m-idx); } }
+                                Text {
+                                    text: mode-label;
+                                    color: root.appearance-mode == m-idx ? SonyraTheme.accent-contrast : SonyraTheme.text-primary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for t-name[t-idx] in ["Soft Neu", "Royal Purple", "AMOLED", "Rose Gold", "Sky Blue", "Dual Neu", "Ivory Cream"]: Rectangle {
+                                height: 38px;
+                                horizontal-stretch: 1;
+                                border-radius: 12px;
+                                background: root.theme-index == t-idx ? SonyraTheme.accent : SonyraTheme.bg-inset;
+                                TouchArea { clicked => { root.select-theme(t-idx, root.appearance-mode); } }
+                                Text {
+                                    text: t-name;
+                                    color: root.theme-index == t-idx ? SonyraTheme.accent-contrast : SonyraTheme.text-primary;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        // About SONYRA Brand Card (Tagline shown here & Splash Screen only)
+                        Rectangle {
+                            height: 82px;
+                            border-radius: 18px;
+                            background: SonyraTheme.bg-inset;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 4px;
+                                Text {
+                                    text: "SONYRA — Feel Every Beat.";
+                                    color: SonyraTheme.accent;
+                                    font-size: 15px;
+                                    font-weight: 800;
+                                }
+                                Text {
+                                    text: "Premium Offline Music & Professional Video Player · 100% Local Zero-Network Engine";
+                                    color: SonyraTheme.text-secondary;
+                                    font-size: 12px;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.status-toast != "": Text {
+                        text: root.status-toast;
+                        color: SonyraTheme.accent;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                }
+            }
+
+            // Classic Floating Rounded Neumorphic Mini-Player
+            FloatingNeumorphicPlayer {
+                track-title: root.active-track-title;
+                track-subtitle: root.active-track-subtitle;
+                is-playing: root.is-playing;
+                toggle-play-pause => { root.toggle-play-pause(); }
+                previous-track => { root.previous-track(); }
+                next-track => { root.next-track(); }
+                expand-now-playing => { root.show-now-playing = !root.show-now-playing; }
+            }
+
+            // Mobile Bottom Navigation Bar (shown on narrow phone viewports < 840px)
+            if root.width < 840px: Rectangle {
+                height: 56px;
+                border-radius: 18px;
+                background: SonyraTheme.bg-surface;
+                border-width: 1px;
+                border-color: SonyraTheme.border-subtle;
+
+                HorizontalLayout {
+                    padding: 6px;
+                    spacing: 4px;
+                    for nav[idx] in ["Home", "Music", "Videos", "EQ", "Settings"]: Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 12px;
+                        background: root.active-tab == idx ? SonyraTheme.bg-inset : transparent;
+                        TouchArea { clicked => { root.active-tab = idx; } }
+                        Text {
+                            text: nav;
+                            color: root.active-tab == idx ? SonyraTheme.accent : SonyraTheme.text-secondary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

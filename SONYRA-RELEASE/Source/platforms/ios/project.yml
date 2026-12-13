@@ -1,0 +1,44 @@
+name: SONYRA
+options:
+  bundleIdPrefix: com.sonyra
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  SONYRA:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+    info:
+      path: Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: SONYRA
+        PRODUCT_BUNDLE_IDENTIFIER: com.sonyra.player
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/SonyraBridge.h
+        LIBRARY_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Libs/aarch64-apple-ios"
+          - "$(PROJECT_DIR)/../../target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS:
+          - "-lsonyra_app"
+          - "-framework AVFoundation"
+          - "-framework AVKit"
+          - "-framework AudioToolbox"
+          - "-framework CoreAudio"
+          - "-framework MediaPlayer"
+          - "-framework Metal"
+          - "-framework QuartzCore"
+          - "-framework UIKit"
+schemes:
+  SONYRA:
+    build:
+      targets:
+        SONYRA: all
+    archive:
+      config: Release

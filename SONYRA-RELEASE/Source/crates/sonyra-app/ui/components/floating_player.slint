@@ -1,0 +1,152 @@
+import { SonyraTheme } from "../theme.slint";
+
+// Classic Floating Rounded Neumorphic Mini-Player with 3px Top Progress Hairline
+export component FloatingNeumorphicPlayer inherits Rectangle {
+    in property <string> track-title: "SONYRA Offline Library";
+    in property <string> track-subtitle: "Select a local song to begin";
+    in property <bool> is-playing: false;
+    in property <float> progress: 0.0;
+
+    callback toggle-play-pause();
+    callback previous-track();
+    callback next-track();
+    callback expand-now-playing();
+
+    height: 72px;
+    border-radius: 24px;
+    background: SonyraTheme.bg-surface;
+    border-width: 1px;
+    border-color: SonyraTheme.border-subtle;
+    drop-shadow-blur: 18px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: SonyraTheme.shadow-dark;
+    clip: true;
+
+    VerticalLayout {
+        // 3px top progress hairline
+        Rectangle {
+            height: 3px;
+            background: SonyraTheme.bg-inset;
+            Rectangle {
+                x: 0;
+                y: 0;
+                height: 3px;
+                width: parent.width * clamp(root.progress, 0.0, 1.0);
+                background: SonyraTheme.accent;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 14px;
+            spacing: 12px;
+            alignment: space-between;
+
+            TouchArea {
+                horizontal-stretch: 1;
+                clicked => { root.expand-now-playing(); }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 22px;
+                            background: SonyraTheme.bg-inset;
+                            border-width: 1px;
+                            border-color: SonyraTheme.border-subtle;
+                            Text {
+                                text: "S";
+                                color: SonyraTheme.accent;
+                                font-size: 18px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.track-title;
+                            color: SonyraTheme.text-primary;
+                            font-size: 14px;
+                            font-weight: 700;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.track-subtitle;
+                            color: SonyraTheme.text-secondary;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: center;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: SonyraTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: SonyraTheme.border-subtle;
+                        TouchArea { clicked => { root.previous-track(); } }
+                        Text {
+                            text: "⏮";
+                            color: SonyraTheme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 44px;
+                        height: 44px;
+                        border-radius: 22px;
+                        background: SonyraTheme.accent;
+                        TouchArea { clicked => { root.toggle-play-pause(); } }
+                        Text {
+                            text: root.is-playing ? "⏸" : "▶";
+                            color: SonyraTheme.accent-contrast;
+                            font-size: 16px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 20px;
+                        background: SonyraTheme.bg-surface;
+                        border-width: 1px;
+                        border-color: SonyraTheme.border-subtle;
+                        TouchArea { clicked => { root.next-track(); } }
+                        Text {
+                            text: "⏭";
+                            color: SonyraTheme.text-primary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

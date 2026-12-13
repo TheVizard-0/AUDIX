@@ -1,0 +1,10 @@
+[package]
+name = "sonyra-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Real-time 64-bit 10/15/31-band biquad equalizer, stereo virtualizer, peak limiter, and 2048-pt FFT spectrum analyzer for SONYRA."
+
+[dependencies]
+sonyra-core = { path = "../sonyra-core" }
+rustfft.workspace = true

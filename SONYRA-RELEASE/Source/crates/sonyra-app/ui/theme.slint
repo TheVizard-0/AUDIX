@@ -1,0 +1,77 @@
+// SONYRA 7 Dual-Variant Theme Registry (14 Complete Light & Dark Variants + System Default)
+export global SonyraTheme {
+    // 0: Soft Neumorphism (Default), 1: Royal Purple, 2: AMOLED Black,
+    // 3: Rose Gold, 4: Sky Blue, 5: Dual Neumorphism, 6: Ivory Cream
+    in-out property <int> theme-index: 0;
+    // 0: System Default, 1: Light, 2: Dark
+    in-out property <int> appearance-mode: 0;
+    in-out property <bool> system-dark: false;
+
+    out property <bool> is-dark: appearance-mode == 2 || (appearance-mode == 0 && system-dark);
+
+    out property <color> bg-canvas:
+        theme-index == 1 ? (is-dark ? #130F1F : #F1EEF9) :
+        theme-index == 2 ? (is-dark ? #000000 : #F4F5F7) :
+        theme-index == 3 ? (is-dark ? #1B1415 : #F6EFEC) :
+        theme-index == 4 ? (is-dark ? #0E1721 : #E9F2F9) :
+        theme-index == 5 ? (is-dark ? #14171D : #E6E9EE) :
+        theme-index == 6 ? (is-dark ? #1A1713 : #F3EEE4) :
+                           (is-dark ? #1C1F26 : #E8ECF2);
+
+    out property <color> bg-surface:
+        theme-index == 1 ? (is-dark ? #1B152C : #F7F5FC) :
+        theme-index == 2 ? (is-dark ? #0B0C0F : #FFFFFF) :
+        theme-index == 3 ? (is-dark ? #241B1D : #FBF7F5) :
+        theme-index == 4 ? (is-dark ? #14212F : #F1F7FC) :
+        theme-index == 5 ? (is-dark ? #1D212A : #F3F5F8) :
+        theme-index == 6 ? (is-dark ? #24201A : #FAF6EE) :
+                           (is-dark ? #232730 : #EEF2F7);
+
+    out property <color> bg-inset:
+        theme-index == 1 ? (is-dark ? #0E0B18 : #E4DEF3) :
+        theme-index == 2 ? (is-dark ? #050608 : #E6E8ED) :
+        theme-index == 3 ? (is-dark ? #140F10 : #EADED9) :
+        theme-index == 4 ? (is-dark ? #0A1119 : #D9E7F2) :
+        theme-index == 5 ? (is-dark ? #0E1015 : #D6DBE3) :
+        theme-index == 6 ? (is-dark ? #13110E : #E6DEC9) :
+                           (is-dark ? #171A20 : #DDE3EC);
+
+    out property <color> text-primary:
+        theme-index == 1 ? (is-dark ? #F5F3FF : #1E1535) :
+        theme-index == 2 ? (is-dark ? #F8FAFC : #0B0E14) :
+        theme-index == 3 ? (is-dark ? #FBF4F3 : #281C1B) :
+        theme-index == 4 ? (is-dark ? #F0F7FF : #0F2233) :
+        theme-index == 5 ? (is-dark ? #F8FAFC : #111827) :
+        theme-index == 6 ? (is-dark ? #FAF5EC : #241E17) :
+                           (is-dark ? #F1F5F9 : #1A202C);
+
+    out property <color> text-secondary:
+        theme-index == 1 ? (is-dark ? #C8BFE6 : #4F4270) :
+        theme-index == 2 ? (is-dark ? #B4BECA : #3F4756) :
+        theme-index == 3 ? (is-dark ? #D6BEBB : #5F4946) :
+        theme-index == 4 ? (is-dark ? #B6CCE0 : #3E5970) :
+        theme-index == 5 ? (is-dark ? #BAC4D4 : #414C5E) :
+        theme-index == 6 ? (is-dark ? #D4C9B8 : #594E40) :
+                           (is-dark ? #B8C4D4 : #475569);
+
+    out property <color> text-muted:
+        is-dark ? #8B98AB : #64748B;
+
+    out property <color> accent:
+        theme-index == 1 ? (is-dark ? #A78BFA : #6D3DF2) :
+        theme-index == 2 ? (is-dark ? #38BDF8 : #0F172A) :
+        theme-index == 3 ? (is-dark ? #E59A92 : #B85D56) :
+        theme-index == 4 ? (is-dark ? #38BDF8 : #0284C7) :
+        theme-index == 5 ? (is-dark ? #60A5FA : #2563EB) :
+        theme-index == 6 ? (is-dark ? #DDA16A : #9A5B2F) :
+                           (is-dark ? #7B93FF : #4F6DF5);
+
+    out property <color> accent-contrast:
+        is-dark ? #0F172A : #FFFFFF;
+
+    out property <color> border-subtle:
+        is-dark ? #FFFFFF14 : #0F172A18;
+
+    out property <color> shadow-dark:
+        is-dark ? #000000B0 : #A3B1C688;
+}
