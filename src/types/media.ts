@@ -19,6 +19,11 @@ export type HeadphoneProfileId = 'flat' | 'open-back' | 'iem-clarity' | 'late-ni
 
 export type AspectRatioMode = 'fit' | 'fill' | 'zoom' | '16:9' | '4:3' | 'stretch';
 
+export interface LyricLine {
+  timeSec: number;
+  text: string;
+}
+
 export interface AudioTrack {
   id: string;
   title: string;
@@ -32,6 +37,7 @@ export interface AudioTrack {
   year?: string;
   genre?: string;
   artworkUrl?: string;
+  lyrics?: LyricLine[];
   dateAdded: number;
   sizeBytes: number;
   isBuiltIn?: boolean;

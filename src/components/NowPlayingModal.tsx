@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import {
+  Activity,
+  AlignLeft,
   ArrowDown,
   ArrowUp,
   ChevronDown,
   Clock,
+  Disc3,
   Heart,
   ListMusic,
   Pause,
@@ -21,6 +24,10 @@ import {
 import { useMediaApp } from '../context/MediaAppContext';
 import { formatTime } from '../services/metadataParser';
 import { ArtworkImage } from './ArtworkImage';
+import { NowPlayingVisualizer } from './NowPlayingVisualizer';
+import { SynchronizedLyricsViewer } from './SynchronizedLyricsViewer';
+
+type StageMode = 'artwork' | 'spectrum' | 'lyrics';
 
 export const NowPlayingModal: React.FC = () => {
   const {
@@ -59,6 +66,7 @@ export const NowPlayingModal: React.FC = () => {
     openVideoPlayer,
   } = useMediaApp();
 
+  const [stageMode, setStageMode] = useState<StageMode>('artwork');
   const [showQueue, setShowQueue] = useState(false);
   const [showSleepMenu, setShowSleepMenu] = useState(false);
   const [customSleepMin, setCustomSleepMin] = useState('20');
@@ -120,30 +128,88 @@ export const NowPlayingModal: React.FC = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 max-w-2xl w-full mx-auto px-6 py-4 flex flex-col items-center justify-center gap-7">
-        {/* Circular Sculpted Album Bezel */}
-        <div className="relative flex items-center justify-center">
-          <div className="neu-disc-bezel rounded-full p-4 sm:p-5">
-            <div className="relative rounded-full overflow-hidden">
-              <ArtworkImage
-                src={artwork}
-                alt={title}
-                variant={activeMediaType === 'video-audio' ? 'video' : 'music'}
-                className="w-56 h-56 sm:w-72 sm:h-72"
-                circular
-                spinning={isPlaying && preferences.rotateAlbumArt}
-              />
-              {/* Subtle vinyl spindle dot */}
-              <div
-                className="absolute inset-0 m-auto w-7 h-7 rounded-full border-2 pointer-events-none"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  boxShadow: 'inset 2px 2px 5px var(--shadow-dark)',
-                }}
-              />
+      <div className="flex-1 max-w-2xl w-full mx-auto px-5 sm:px-6 py-3 flex flex-col items-center justify-center gap-5">
+        {/* Stage Mode Switcher (Artwork / Spectrum / Lyrics) */}
+        <div
+          className="neu-inset rounded-2xl p-1 flex items-center gap-1"
+          role="tablist"
+          aria-label="Now Playing display mode"
+        >
+          {(
+            [
+              { id: 'artwork', label: 'Artwork', icon: Disc3 },
+              { id: 'spectrum', label: 'Spectrum', icon: Activity },
+              { id: 'lyrics', label: 'Lyrics', icon: AlignLeft },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = stageMode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStageMode(tab.id)}
+                className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                  active ? 'neu-btn-accent' : ''
+                }`}
+                style={active ? undefined : { color: 'var(--text-secondary)' }}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Consistent-Height Centerpiece Stage */}
+        <div className="w-full h-[296px] sm:h-[336px] flex items-center justify-center">
+          {stageMode === 'artwork' && (
+            <div className="relative flex items-center justify-center">
+              <div className="neu-disc-bezel rounded-full p-4 sm:p-5">
+                <div className="relative rounded-full overflow-hidden">
+                  <ArtworkImage
+                    src={artwork}
+                    alt={title}
+                    variant={activeMediaType === 'video-audio' ? 'video' : 'music'}
+                    className="w-56 h-56 sm:w-72 sm:h-72"
+                    circular
+                    spinning={isPlaying && preferences.rotateAlbumArt}
+                  />
+                  {/* Subtle vinyl spindle dot */}
+                  <div
+                    className="absolute inset-0 m-auto w-7 h-7 rounded-full border-2 pointer-events-none"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      boxShadow: 'inset 2px 2px 5px var(--shadow-dark)',
+                    }}
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {stageMode === 'spectrum' && (
+            <NowPlayingVisualizer
+              artwork={artwork}
+              title={title}
+              isPlaying={isPlaying}
+              onTogglePlay={togglePlayPause}
+            />
+          )}
+
+          {stageMode === 'lyrics' && (
+            <SynchronizedLyricsViewer
+              track={activeTrack}
+              videoSubtitleCues={activeVideoAudioItem?.subtitles[0]?.cues}
+              videoTitle={activeVideoAudioItem?.title}
+              currentTime={currentTime}
+              duration={duration}
+              onSeek={seekTo}
+            />
+          )}
         </div>
 
         {/* Track Title, Artist & Favourite */}

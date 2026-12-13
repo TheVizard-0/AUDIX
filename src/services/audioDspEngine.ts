@@ -2,7 +2,7 @@ import { EQ_FREQUENCIES, HEADPHONE_PROFILES } from '../data/eqPresets';
 import type { BandCount, EqualizerState } from '../types/media';
 
 /**
- * Real-time Web Audio API DSP Engine for AUDIX.
+ * Real-time Web Audio API DSP Engine for SONYRA.
  * Signal Flow:
  *   MediaElementSource -> PreampGain -> [10|15|31 Peaking BiquadFilters]
  *   -> BassShelf(80Hz) -> TrebleShelf(10kHz)
@@ -287,6 +287,15 @@ class AudioDspEngine {
       return false;
     }
     this.analyserNode.getByteFrequencyData(target);
+    return true;
+  }
+
+  public getTimeDomainData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyserNode) {
+      target.fill(128);
+      return false;
+    }
+    this.analyserNode.getByteTimeDomainData(target);
     return true;
   }
 

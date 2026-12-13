@@ -9,7 +9,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { MediaAppProvider, useMediaApp } from './context/MediaAppContext';
-import { AudixMonogram } from './components/AudixMonogram';
+import { SonyraMonogram } from './components/SonyraMonogram';
 import { SplashScreen } from './components/SplashScreen';
 import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlayingModal } from './components/NowPlayingModal';
@@ -52,10 +52,10 @@ const AppShell: React.FC = () => {
           {/* Brand Mark */}
           <div className="flex items-center gap-3 px-2 pt-1">
             <div className="neu-btn w-10 h-10 rounded-full flex items-center justify-center shrink-0">
-              <AudixMonogram className="w-7 h-7" />
+              <SonyraMonogram className="w-7 h-7" />
             </div>
             <span className="font-display text-lg font-extrabold tracking-[0.08em] whitespace-nowrap">
-              AUDIX
+              SONYRA
             </span>
           </div>
 
@@ -105,9 +105,9 @@ const AppShell: React.FC = () => {
           }}
         >
           <div className="flex items-center gap-2.5">
-            <AudixMonogram className="w-7 h-7 shrink-0" />
+            <SonyraMonogram className="w-7 h-7 shrink-0" />
             <span className="font-display text-base font-extrabold tracking-[0.08em] whitespace-nowrap">
-              AUDIX
+              SONYRA
             </span>
           </div>
           <button
@@ -129,9 +129,9 @@ const AppShell: React.FC = () => {
           {activeTab === 'settings' && <SettingsView />}
         </main>
 
-        {/* Persistent Mini-Player Dock */}
-        <div className="fixed left-0 right-0 lg:left-64 bottom-[72px] lg:bottom-4 z-30 px-3 sm:px-6 pointer-events-none">
-          <div className="max-w-4xl mx-auto pointer-events-auto">
+        {/* Floating Neumorphic Mini-Player */}
+        <div className="fixed left-0 right-0 lg:left-64 bottom-[74px] lg:bottom-5 z-30 px-3 sm:px-6 pointer-events-none">
+          <div className="max-w-3xl mx-auto pointer-events-auto">
             <MiniPlayer />
           </div>
         </div>

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useMediaApp } from '../context/MediaAppContext';
 import { THEME_REGISTRY } from '../themes/themeRegistry';
-import { AudixMonogram } from '../components/AudixMonogram';
+import { SonyraMonogram } from '../components/SonyraMonogram';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import type { AppearanceMode, AspectRatioMode } from '../types/media';
 
@@ -42,10 +42,10 @@ export const SettingsView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `audix-eq-backup-${new Date().toISOString().slice(0, 10)}.audix.json`;
+    a.download = `sonyra-eq-backup-${new Date().toISOString().slice(0, 10)}.sonyra.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Exported local EQ preset backup (.audix.json).');
+    showToast('Exported local EQ preset backup (.sonyra.json).');
   };
 
   return (
@@ -53,7 +53,7 @@ export const SettingsView: React.FC = () => {
       <input
         ref={importInputRef}
         type="file"
-        accept=".json,.audix.json,application/json"
+        accept=".json,.sonyra.json,application/json"
         className="hidden"
         onChange={async (e) => {
           const f = e.target.files?.[0];
@@ -214,7 +214,7 @@ export const SettingsView: React.FC = () => {
               {
                 key: 'resumeOnRestart',
                 title: 'Resume Playback After Restart',
-                desc: 'Restore your last track, queue, and timestamp automatically when reopening AUDIX.',
+                desc: 'Restore your last track, queue, and timestamp automatically when reopening SONYRA.',
               },
               {
                 key: 'rotateAlbumArt',
@@ -377,7 +377,7 @@ export const SettingsView: React.FC = () => {
             className="neu-btn px-4 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2 whitespace-nowrap"
           >
             <Download className="w-4 h-4" />
-            Export EQ Presets (.audix.json)
+            Export EQ Presets (.sonyra.json)
           </button>
           <button
             type="button"
@@ -398,19 +398,19 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* About AUDIX Brand Identity Card */}
+      {/* About SONYRA Brand Identity Card */}
       <section className="neu-card rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div className="neu-disc-bezel w-14 h-14 rounded-full flex items-center justify-center shrink-0">
-            <AudixMonogram className="w-10 h-10" />
+            <SonyraMonogram className="w-10 h-10" />
           </div>
           <div>
-            <p className="font-display text-lg font-extrabold tracking-[0.08em]">AUDIX</p>
+            <p className="font-display text-lg font-extrabold tracking-[0.08em]">SONYRA</p>
             <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--accent)' }}>
               Feel Every Beat.
             </p>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Premium Offline Music &amp; Video Player
+              Premium Offline Music &amp; Professional Video Player
             </p>
           </div>
         </div>

@@ -9,17 +9,25 @@ import type {
   VideoItem,
 } from '../types/media';
 
-const DB_NAME = 'AudixOfflineDB';
+const DB_NAME = 'SonyraOfflineDB';
 const DB_VERSION = 1;
 const BLOB_STORE = 'mediaBlobs';
 const STATE_STORE = 'appState';
 
-const LS_PREFIX = 'audix_offline_v1_';
-const MIGRATION_FLAG = 'audix_legacy_migrated_v1';
+const LS_PREFIX = 'sonyra_offline_v1_';
+const MIGRATION_FLAG = 'sonyra_legacy_migrated_v1';
 
 // Pre-rebrand storage identifiers used strictly for one-time non-destructive migration
-const LEGACY_DB_NAME = ['My', 'Music', 'OfflineDB'].join('');
-const LEGACY_LS_PREFIX = ['my', 'music', 'offline', 'v1', ''].join('_');
+const LEGACY_STORAGE_SOURCES = [
+  {
+    dbName: ['Au', 'dix', 'OfflineDB'].join(''),
+    lsPrefix: ['au', 'dix', '_offline_v1_'].join(''),
+  },
+  {
+    dbName: ['My', 'Music', 'OfflineDB'].join(''),
+    lsPrefix: ['my', 'music', '_offline_v1_'].join(''),
+  },
+];
 
 function openDatabaseByName(name: string, createStores: boolean): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -78,7 +86,7 @@ let migrationPromise: Promise<void> | null = null;
 
 /**
  * Safely migrates any pre-rebrand local storage keys and IndexedDB blobs/records
- * into AudixOfflineDB / audix_offline_v1_ once without losing user data.
+ * into SonyraOfflineDB / sonyra_offline_v1_ once without losing user data.
  */
 export function ensureOfflineStorageMigrated(): Promise<void> {
   if (migrationPromise) return migrationPromise;
@@ -88,58 +96,66 @@ export function ensureOfflineStorageMigrated(): Promise<void> {
         return;
       }
 
-      // 1. Copy legacy localStorage preferences/state if AUDIX key is absent
+      // 1. Copy prior localStorage preferences/state if SONYRA key is absent
       if (typeof localStorage !== 'undefined') {
         for (const key of Object.values(STORAGE_KEYS)) {
-          const audixKey = LS_PREFIX + key;
-          const legacyKey = LEGACY_LS_PREFIX + key;
-          if (localStorage.getItem(audixKey) === null) {
-            const legacyVal = localStorage.getItem(legacyKey);
+          const sonyraKey = LS_PREFIX + key;
+          if (localStorage.getItem(sonyraKey) !== null) continue;
+          for (const legacy of LEGACY_STORAGE_SOURCES) {
+            const legacyVal = localStorage.getItem(legacy.lsPrefix + key);
             if (legacyVal !== null) {
-              localStorage.setItem(audixKey, legacyVal);
+              localStorage.setItem(sonyraKey, legacyVal);
+              break;
             }
           }
         }
       }
 
-      // 2. Copy legacy IndexedDB stores if present
+      // 2. Copy prior IndexedDB stores if present and SONYRA store is empty
       if (typeof indexedDB !== 'undefined') {
-        let legacyExists = true;
-        if (typeof indexedDB.databases === 'function') {
-          const dbs = await indexedDB.databases();
-          legacyExists = dbs.some((d) => d.name === LEGACY_DB_NAME);
-        }
+        const sonyraDb = await openDb();
+        if (sonyraDb) {
+          const existingState = await readAllFromStore(sonyraDb, STATE_STORE);
+          if (existingState.length === 0) {
+            let availableNames: Set<string> | null = null;
+            if (typeof indexedDB.databases === 'function') {
+              const dbs = await indexedDB.databases();
+              availableNames = new Set(dbs.map((d) => d.name ?? ''));
+            }
 
-        if (legacyExists) {
-          const legacyDb = await openDatabaseByName(LEGACY_DB_NAME, false);
-          const audixDb = await openDb();
-          if (legacyDb && audixDb) {
-            const existingAudixState = await readAllFromStore(audixDb, STATE_STORE);
-            if (existingAudixState.length === 0) {
+            for (const legacy of LEGACY_STORAGE_SOURCES) {
+              if (availableNames && !availableNames.has(legacy.dbName)) continue;
+              const legacyDb = await openDatabaseByName(legacy.dbName, false);
+              if (!legacyDb) continue;
+
               const legacyState = await readAllFromStore(legacyDb, STATE_STORE);
               const legacyBlobs = await readAllFromStore(legacyDb, BLOB_STORE);
 
-              if (legacyState.length > 0) {
-                await new Promise<void>((resolve) => {
-                  const tx = audixDb.transaction(STATE_STORE, 'readwrite');
-                  const store = tx.objectStore(STATE_STORE);
-                  for (const item of legacyState) store.put(item.value, item.key);
-                  tx.oncomplete = () => resolve();
-                  tx.onerror = () => resolve();
-                });
-              }
+              if (legacyState.length > 0 || legacyBlobs.length > 0) {
+                if (legacyState.length > 0) {
+                  await new Promise<void>((resolve) => {
+                    const tx = sonyraDb.transaction(STATE_STORE, 'readwrite');
+                    const store = tx.objectStore(STATE_STORE);
+                    for (const item of legacyState) store.put(item.value, item.key);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                  });
+                }
 
-              if (legacyBlobs.length > 0) {
-                await new Promise<void>((resolve) => {
-                  const tx = audixDb.transaction(BLOB_STORE, 'readwrite');
-                  const store = tx.objectStore(BLOB_STORE);
-                  for (const item of legacyBlobs) store.put(item.value, item.key);
-                  tx.oncomplete = () => resolve();
-                  tx.onerror = () => resolve();
-                });
+                if (legacyBlobs.length > 0) {
+                  await new Promise<void>((resolve) => {
+                    const tx = sonyraDb.transaction(BLOB_STORE, 'readwrite');
+                    const store = tx.objectStore(BLOB_STORE);
+                    for (const item of legacyBlobs) store.put(item.value, item.key);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                  });
+                }
+                legacyDb.close();
+                break;
               }
+              legacyDb.close();
             }
-            legacyDb.close();
           }
         }
       }
@@ -148,7 +164,7 @@ export function ensureOfflineStorageMigrated(): Promise<void> {
         localStorage.setItem(MIGRATION_FLAG, '1');
       }
     } catch {
-      // Non-fatal; fresh AUDIX store remains ready
+      // Non-fatal; fresh SONYRA store remains ready
     }
   })();
 
@@ -221,6 +237,14 @@ export async function saveJsonState<T>(key: string, value: T): Promise<void> {
   });
 }
 
+function readLegacyLocalStorage(key: string): string | null {
+  for (const legacy of LEGACY_STORAGE_SOURCES) {
+    const val = localStorage.getItem(legacy.lsPrefix + key);
+    if (val !== null) return val;
+  }
+  return null;
+}
+
 export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
   await ensureOfflineStorageMigrated();
   const db = await openDb();
@@ -239,7 +263,7 @@ export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
   }
 
   try {
-    const raw = localStorage.getItem(LS_PREFIX + key) ?? localStorage.getItem(LEGACY_LS_PREFIX + key);
+    const raw = localStorage.getItem(LS_PREFIX + key) ?? readLegacyLocalStorage(key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
     // Ignore parse error
@@ -249,7 +273,7 @@ export async function loadJsonState<T>(key: string, fallback: T): Promise<T> {
 
 export function loadSyncPreference<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(LS_PREFIX + key) ?? localStorage.getItem(LEGACY_LS_PREFIX + key);
+    const raw = localStorage.getItem(LS_PREFIX + key) ?? readLegacyLocalStorage(key);
     if (raw) return JSON.parse(raw) as T;
   } catch {
     // Ignore

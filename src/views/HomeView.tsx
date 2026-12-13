@@ -88,7 +88,7 @@ export const HomeView: React.FC = () => {
             <div className="neu-disc-bezel rounded-full p-2.5 self-start sm:self-center shrink-0">
               <ArtworkImage
                 src={spotlightTrack?.artworkUrl}
-                alt={spotlightTrack?.title ?? 'AUDIX'}
+                alt={spotlightTrack?.title ?? 'SONYRA'}
                 className="w-24 h-24 sm:w-28 sm:h-28"
                 circular
                 spinning={isPlaying && spotlightTrack?.id === activeTrack?.id}

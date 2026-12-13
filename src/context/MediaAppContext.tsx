@@ -12,6 +12,7 @@ import { audioDspEngine } from '../services/audioDspEngine';
 import {
   extractVideoMetadataAndThumbnail,
   parseAudioMetadata,
+  parseLrcLyrics,
   parseSubtitleFile,
   probeAudioDuration,
 } from '../services/metadataParser';
@@ -40,6 +41,7 @@ import type {
   EqualizerState,
   HeadphoneProfileId,
   HistoryEntry,
+  LyricLine,
   PersistedPlaybackState,
   Playlist,
   RepeatMode,
@@ -113,6 +115,8 @@ interface MediaAppContextValue {
   rescanAndVerifyLibrary: () => Promise<void>;
   updateVideoProgress: (videoId: string, positionSec: number, recordHistory?: boolean) => void;
   addSubtitleToVideo: (videoId: string, file: File) => Promise<SubtitleTrack | null>;
+  updateTrackLyrics: (trackId: string, lyrics: LyricLine[]) => void;
+  importLrcForTrack: (trackId: string, file: File) => Promise<boolean>;
 
   // Playlists, Favourites & History
   playlists: Playlist[];
@@ -305,10 +309,19 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPreferences({ ...DEFAULT_PREFERENCES, ...savedPrefs });
       }
       if (savedTracks && savedTracks.length > 0) {
+        const starterMap = new Map(createStarterMusicLibrary().map((s) => [s.id, s]));
         // Rehydrate object URLs for imported tracks from IndexedDB
         const rehydrated = await Promise.all(
           savedTracks.map(async (t) => {
-            if (t.isBuiltIn) return { ...t, objectUrl: undefined, isMissing: false };
+            if (t.isBuiltIn) {
+              const starter = starterMap.get(t.id);
+              return {
+                ...t,
+                lyrics: t.lyrics && t.lyrics.length > 0 ? t.lyrics : starter?.lyrics,
+                objectUrl: undefined,
+                isMissing: false,
+              };
+            }
             const blob = await getMediaBlob(t.id);
             if (blob) {
               return { ...t, objectUrl: URL.createObjectURL(blob), isMissing: false };
@@ -750,7 +763,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // System Media Session API (Lock Screen, Notifications, Bluetooth/Headset keys)
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
-    const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'AUDIX';
+    const title = activeTrack?.title ?? activeVideoAudioItem?.title ?? 'SONYRA';
     const artist = activeTrack?.artist ?? (activeVideoAudioItem ? 'Video Audio-Only' : 'Offline Library');
     const album = activeTrack?.album ?? activeVideoAudioItem?.folder ?? 'Local Storage';
     const artworkSrc = activeTrack?.artworkUrl ?? activeVideoAudioItem?.thumbnailUrl;
@@ -914,6 +927,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           year: meta.year,
           genre: meta.genre,
           artworkUrl: meta.artworkUrl,
+          lyrics: meta.lyrics,
           dateAdded: Date.now(),
           sizeBytes: file.size,
           isBuiltIn: false,
@@ -1088,6 +1102,37 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     },
     [showToast]
+  );
+
+  const updateTrackLyrics = useCallback(
+    (trackId: string, lyrics: LyricLine[]) => {
+      setTracks((prev) =>
+        prev.map((t) => (t.id === trackId ? { ...t, lyrics: lyrics.length > 0 ? lyrics : undefined } : t))
+      );
+      showToast(lyrics.length > 0 ? `Saved ${lyrics.length} synced lyric lines locally.` : 'Cleared track lyrics.');
+    },
+    [showToast]
+  );
+
+  const importLrcForTrack = useCallback(
+    async (trackId: string, file: File): Promise<boolean> => {
+      try {
+        const text = await file.text();
+        const target = tracks.find((t) => t.id === trackId);
+        const parsed = parseLrcLyrics(text, target?.duration || 180);
+        if (parsed.length === 0) {
+          showToast('No lyrics found in the selected file.');
+          return false;
+        }
+        setTracks((prev) => prev.map((t) => (t.id === trackId ? { ...t, lyrics: parsed } : t)));
+        showToast(`Loaded ${parsed.length} lyric lines from ${file.name}.`);
+        return true;
+      } catch {
+        showToast('Unable to read lyrics file.');
+        return false;
+      }
+    },
+    [tracks, showToast]
   );
 
   // Playlists & Favourites
@@ -1379,7 +1424,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const exportPresetsJson = useCallback((): string => {
     const payload = {
-      app: 'AUDIX',
+      app: 'SONYRA',
       schemaVersion: 1,
       exportedAt: new Date().toISOString(),
       presets: customPresets,
@@ -1431,7 +1476,7 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         }
         if (valid.length === 0) {
-          return { imported: 0, error: 'No valid AUDIX EQ presets found in file.' };
+          return { imported: 0, error: 'No valid SONYRA EQ presets found in file.' };
         }
         setCustomPresets((prev) => [...valid, ...prev]);
         showToast(`Imported ${valid.length} custom EQ ${valid.length === 1 ? 'preset' : 'presets'}.`);
@@ -1496,6 +1541,8 @@ export const MediaAppProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     rescanAndVerifyLibrary,
     updateVideoProgress,
     addSubtitleToVideo,
+    updateTrackLyrics,
+    importLrcForTrack,
     playlists,
     favoriteIds,
     history,

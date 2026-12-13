@@ -188,10 +188,10 @@ export const EqualizerView: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `audix-eq-presets-${new Date().toISOString().slice(0, 10)}.audix.json`;
+    a.download = `sonyra-eq-presets-${new Date().toISOString().slice(0, 10)}.sonyra.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Exported local EQ preset file (.audix.json).');
+    showToast('Exported local EQ preset file (.sonyra.json).');
   };
 
   return (
@@ -199,7 +199,7 @@ export const EqualizerView: React.FC = () => {
       <input
         ref={importInputRef}
         type="file"
-        accept=".json,.audix.json,application/json"
+        accept=".json,.sonyra.json,application/json"
         className="hidden"
         onChange={async (e) => {
           const file = e.target.files?.[0];
@@ -632,7 +632,7 @@ export const EqualizerView: React.FC = () => {
                 className="neu-btn px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export Local .audix.json
+                Export Local .sonyra.json
               </button>
               <button
                 type="button"

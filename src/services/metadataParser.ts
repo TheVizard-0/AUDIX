@@ -1,4 +1,4 @@
-import type { SubtitleCue } from '../types/media';
+import type { LyricLine, SubtitleCue } from '../types/media';
 
 export interface ParsedAudioMeta {
   title: string;
@@ -7,6 +7,7 @@ export interface ParsedAudioMeta {
   year?: string;
   genre?: string;
   artworkUrl?: string;
+  lyrics?: LyricLine[];
 }
 
 function cleanFileName(fileName: string): string {
@@ -128,6 +129,21 @@ export async function parseAudioMetadata(file: File): Promise<ParsedAudioMeta> {
           }
           if (p < payload.length) {
             result.artworkUrl = bytesToBase64DataUrl(payload.subarray(p), mime);
+          }
+        } else if (frameId === 'USLT' && !result.lyrics && payload.length > 5) {
+          const encoding = payload[0];
+          let p = 4; // skip encoding (1) + language (3)
+          if (encoding === 1 || encoding === 2) {
+            while (p + 1 < payload.length && !(payload[p] === 0 && payload[p + 1] === 0)) p += 2;
+            p += 2;
+          } else {
+            while (p < payload.length && payload[p] !== 0) p++;
+            p += 1;
+          }
+          if (p < payload.length) {
+            const rawLyrics = decodeTextFrame(payload.subarray(p), encoding);
+            const parsed = parseLrcLyrics(rawLyrics);
+            if (parsed.length > 0) result.lyrics = parsed;
           }
         }
 
@@ -304,4 +320,92 @@ export function formatTime(seconds: number): string {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+/**
+ * Parses standard .LRC timestamped lyrics ([mm:ss.xx] or [mm:ss.xxx])
+ * including multi-timestamp chorus lines. Falls back to evenly spaced lines
+ * if plain un-timestamped lyrics text is pasted.
+ */
+export function parseLrcLyrics(rawContent: string, fallbackDurationSec = 180): LyricLine[] {
+  const lines = rawContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  const parsed: LyricLine[] = [];
+  const tagRegex = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+
+    const matches = [...trimmed.matchAll(tagRegex)];
+    if (matches.length === 0) continue;
+
+    const text = trimmed.replace(tagRegex, '').trim();
+    if (!text) continue;
+
+    for (const m of matches) {
+      const mins = parseInt(m[1], 10);
+      const secs = parseInt(m[2], 10);
+      const fracRaw = m[3] ?? '0';
+      const frac =
+        fracRaw.length === 3
+          ? parseInt(fracRaw, 10) / 1000
+          : fracRaw.length === 2
+          ? parseInt(fracRaw, 10) / 100
+          : parseInt(fracRaw, 10) / 10;
+      parsed.push({
+        timeSec: Number((mins * 60 + secs + frac).toFixed(2)),
+        text,
+      });
+    }
+  }
+
+  if (parsed.length > 0) {
+    return parsed.sort((a, b) => a.timeSec - b.timeSec);
+  }
+
+  // Fallback for plain text lyrics without timestamps: evenly distribute across duration
+  const plainLines = lines
+    .map((l) => l.replace(/^\[[a-zA-Z]+:[^\]]*\]/, '').trim())
+    .filter(Boolean);
+  if (plainLines.length === 0) return [];
+  const step = Math.max(2, fallbackDurationSec / plainLines.length);
+  return plainLines.map((text, idx) => ({
+    timeSec: Number((idx * step).toFixed(2)),
+    text,
+  }));
+}
+
+export function formatLyricsToLrc(lines: LyricLine[]): string {
+  return lines
+    .map((line) => {
+      const mins = Math.floor(line.timeSec / 60);
+      const secs = Math.floor(line.timeSec % 60);
+      const hundredths = Math.round((line.timeSec - Math.floor(line.timeSec)) * 100) % 100;
+      return `[${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}] ${line.text}`;
+    })
+    .join('\n');
+}
+
+export function findActiveLyricIndex(
+  lines: LyricLine[],
+  currentTimeSec: number,
+  syncOffsetSec = 0
+): number {
+  if (lines.length === 0) return -1;
+  const t = currentTimeSec + syncOffsetSec;
+  if (t < lines[0].timeSec) return -1;
+
+  let lo = 0;
+  let hi = lines.length - 1;
+  let ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].timeSec <= t) {
+      ans = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
 }
