@@ -27,16 +27,20 @@ require_cmd() {
 require_cmd rustup
 require_cmd cargo
 require_cmd java
+require_cmd javac
 
 if ! command -v cargo-ndk >/dev/null 2>&1; then
   echo "ERROR: 'cargo-ndk' is required. Install with: cargo install cargo-ndk" >&2
   exit 1
 fi
 
-if [[ -z "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ]]; then
-  echo "ERROR: ANDROID_SDK_ROOT (or ANDROID_HOME) is not set." >&2
+SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "${SDK_DIR}" || ! -d "${SDK_DIR}" ]]; then
+  echo "ERROR: ANDROID_HOME / ANDROID_SDK_ROOT is not set or directory does not exist (${SDK_DIR:-<unset>})." >&2
   exit 1
 fi
+export ANDROID_HOME="${SDK_DIR}"
+export ANDROID_SDK_ROOT="${SDK_DIR}"
 
 if [[ -z "${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}" ]]; then
   echo "ERROR: ANDROID_NDK_HOME (or ANDROID_NDK_ROOT) is not set (expected NDK r30+ for Slint 1.19)." >&2
@@ -48,6 +52,71 @@ if [[ -f "${ANDROID_NDK_HOME}/source.properties" ]]; then
   echo "==> [SONYRA Android] Active NDK metadata (${ANDROID_NDK_HOME}):"
   cat "${ANDROID_NDK_HOME}/source.properties"
 fi
+
+# Resolve compileSdk Android platform (android.jar) and Build-Tools (d8.jar)
+# explicitly for i-slint-backend-android-activity (android-build crate).
+# Setting ANDROID_JAR and ANDROID_D8_JAR prevents cargo-ndk's --platform 26
+# (native minSdk C/NDK target) from breaking Slint's Java helper SDK lookup.
+if [[ -z "${ANDROID_JAR:-}" ]]; then
+  if [[ -f "${SDK_DIR}/platforms/android-35/android.jar" ]]; then
+    ANDROID_JAR="${SDK_DIR}/platforms/android-35/android.jar"
+    ANDROID_PLATFORM="${ANDROID_PLATFORM:-android-35}"
+  else
+    LATEST_PLATFORM_DIR="$(find "${SDK_DIR}/platforms" -maxdepth 1 -mindepth 1 -type d -name 'android-*' 2>/dev/null | sort -V | tail -n 1 || true)"
+    if [[ -n "${LATEST_PLATFORM_DIR}" && -f "${LATEST_PLATFORM_DIR}/android.jar" ]]; then
+      ANDROID_JAR="${LATEST_PLATFORM_DIR}/android.jar"
+      ANDROID_PLATFORM="${ANDROID_PLATFORM:-$(basename "${LATEST_PLATFORM_DIR}")}"
+    fi
+  fi
+fi
+if [[ -z "${ANDROID_JAR:-}" || ! -f "${ANDROID_JAR}" ]]; then
+  echo "ERROR: Could not locate Android SDK platform android.jar under ${SDK_DIR}/platforms/." >&2
+  ls -la "${SDK_DIR}/platforms" 2>&1 || true
+  exit 1
+fi
+PLATFORM_DIR_NAME="$(basename "$(dirname "${ANDROID_JAR}")")"
+PLATFORM_API_NUM="${PLATFORM_DIR_NAME#android-}"
+PLATFORM_API_NUM="${PLATFORM_API_NUM%%-*}"
+export ANDROID_JAR
+export ANDROID_PLATFORM="${PLATFORM_DIR_NAME}"
+export ANDROID_API_LEVEL="${PLATFORM_API_NUM}"
+export ANDROID_SDK_VERSION="${PLATFORM_API_NUM}"
+if [[ "${PLATFORM_DIR_NAME}" != *-ext* ]]; then
+  unset ANDROID_SDK_EXTENSION || true
+fi
+
+if [[ -z "${ANDROID_D8_JAR:-}" ]]; then
+  if [[ -f "${SDK_DIR}/build-tools/35.0.0/lib/d8.jar" ]]; then
+    ANDROID_D8_JAR="${SDK_DIR}/build-tools/35.0.0/lib/d8.jar"
+    ANDROID_BUILD_TOOLS_VERSION="${ANDROID_BUILD_TOOLS_VERSION:-35.0.0}"
+  else
+    LATEST_BT_DIR="$(find "${SDK_DIR}/build-tools" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)"
+    if [[ -n "${LATEST_BT_DIR}" && -f "${LATEST_BT_DIR}/lib/d8.jar" ]]; then
+      ANDROID_D8_JAR="${LATEST_BT_DIR}/lib/d8.jar"
+      ANDROID_BUILD_TOOLS_VERSION="${ANDROID_BUILD_TOOLS_VERSION:-$(basename "${LATEST_BT_DIR}")}"
+    fi
+  fi
+fi
+if [[ -n "${ANDROID_D8_JAR:-}" && -f "${ANDROID_D8_JAR}" ]]; then
+  export ANDROID_D8_JAR
+  export ANDROID_BUILD_TOOLS_VERSION="${ANDROID_BUILD_TOOLS_VERSION:-$(basename "$(dirname "$(dirname "${ANDROID_D8_JAR}")")")}"
+else
+  echo "ERROR: Could not locate Android Build-Tools d8.jar under ${SDK_DIR}/build-tools/." >&2
+  ls -la "${SDK_DIR}/build-tools" 2>&1 || true
+  exit 1
+fi
+
+echo "==> [SONYRA Android] Verified Android SDK & Slint build environment:"
+echo "    ANDROID_HOME=${ANDROID_HOME}"
+echo "    ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT}"
+echo "    ANDROID_PLATFORM=${ANDROID_PLATFORM}"
+echo "    ANDROID_JAR=${ANDROID_JAR}"
+echo "    ANDROID_D8_JAR=${ANDROID_D8_JAR}"
+echo "    ANDROID_BUILD_TOOLS_VERSION=${ANDROID_BUILD_TOOLS_VERSION}"
+echo "    ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
+echo "    ANDROID_NDK_ROOT=${ANDROID_NDK_ROOT}"
+echo "    JAVA_HOME=${JAVA_HOME:-<default>}"
+echo "    Installed SDK platforms: $(ls -1 "${SDK_DIR}/platforms" 2>/dev/null | tr '\n' ' ')"
 
 GRADLE_CMD="gradle"
 if [[ -x "${ANDROID_PROJECT}/gradlew" ]]; then
