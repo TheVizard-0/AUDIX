@@ -140,6 +140,31 @@ jobs:
         run: cargo install cargo-ndk --version 3.5.4 --locked
       - name: Build unsigned Android artifacts
         run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
+      - name: Enable KVM for hardware-accelerated Android emulator verification
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify Android debug APK launch & first-screen render on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash SONYRA-RELEASE/Source/scripts/verify-android-emulator.sh SONYRA-RELEASE/Android/SONYRA.apk
+      - name: Upload Android emulator launch diagnostics (screenshot & logcat)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONYRA-Android-Emulator-Verification
+          if-no-files-found: ignore
+          path: |
+            SONYRA-RELEASE/Android/emulator-launch-screenshot.png
+            SONYRA-RELEASE/Android/emulator-logcat.txt
       - name: Upload unsigned Android artifacts
         uses: actions/upload-artifact@v4
         with:

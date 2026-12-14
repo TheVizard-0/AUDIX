@@ -246,6 +246,8 @@ extern crate android_activity;
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: slint::android::AndroidApp) {
+    init_android_logger();
+
     std::panic::set_hook(Box::new(|panic_info| {
         platform_log_error(&format!("SONYRA Rust panic: {panic_info}"));
     }));
@@ -264,14 +266,52 @@ pub fn android_main(app: slint::android::AndroidApp) {
         ),
     }
 
+    platform_log_info("SONYRA initializing Slint Android backend");
     if let Err(err) = slint::android::init(app) {
         platform_log_error(&format!("Failed to initialize Slint Android backend: {err}"));
         return;
     }
+    platform_log_info("SONYRA Slint Android backend initialized");
 
-    if let Err(err) = run_sonyra_app_with_data_dir(data_dir) {
-        platform_log_error(&format!("SONYRA Slint event loop failed: {err}"));
+    match run_sonyra_app_with_data_dir(data_dir) {
+        Ok(()) => platform_log_info("SONYRA Slint event loop exited cleanly"),
+        Err(err) => platform_log_error(&format!("SONYRA Slint event loop failed: {err}")),
     }
+}
+
+#[cfg(target_os = "android")]
+struct AndroidLogcatLogger;
+
+#[cfg(target_os = "android")]
+static ANDROID_LOGCAT_LOGGER: AndroidLogcatLogger = AndroidLogcatLogger;
+
+#[cfg(target_os = "android")]
+impl log::Log for AndroidLogcatLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Debug
+    }
+
+    fn log(&self, record: &log::Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let prio = match record.level() {
+            log::Level::Error => 6,
+            log::Level::Warn => 5,
+            log::Level::Info => 4,
+            log::Level::Debug => 3,
+            log::Level::Trace => 2,
+        };
+        write_android_log(prio, &format!("[{}] {}", record.target(), record.args()));
+    }
+
+    fn flush(&self) {}
+}
+
+#[cfg(target_os = "android")]
+fn init_android_logger() {
+    let _ = log::set_logger(&ANDROID_LOGCAT_LOGGER);
+    log::set_max_level(log::LevelFilter::Debug);
 }
 
 #[cfg(target_os = "android")]
