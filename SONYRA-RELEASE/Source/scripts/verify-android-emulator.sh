@@ -66,9 +66,13 @@ adb logcat -d -v time > "${LOGCAT_OUT}" || true
 adb exec-out screencap -p > "${SCREENSHOT_OUT}" || true
 
 echo "==> [SONYRA Emulator Verify] SONYRA logcat entries:"
-grep -E 'SONYRA|NativeActivity|AndroidRuntime|DEBUG|libc|Slint|slint' "${LOGCAT_OUT}" | tail -n 120 || true
+grep -E 'SONYRA|NativeActivity|AndroidRuntime|UnsatisfiedLinkError|dlopen|linker|DEBUG|libc|Slint|slint' "${LOGCAT_OUT}" | tail -n 160 || true
 
 FAIL=0
+APP_ALIVE=0
+APP_FOREGROUND=0
+MILESTONES_OK=1
+NO_CRASHES=1
 
 # 1. Process must still be running
 PID="$(adb shell pidof "${APP_ID}" 2>/dev/null | tr -d '\r' || true)"
@@ -77,6 +81,7 @@ if [[ -z "${PID}" ]]; then
   FAIL=1
 else
   echo "PASS: Process ${APP_ID} is alive (PID=${PID})."
+  APP_ALIVE=1
 fi
 
 # 2. SonyraActivity must still be foreground/resumed
@@ -87,33 +92,41 @@ if ! echo "${TOP_ACTIVITY}" | grep -Eq "${APP_ID}/(com\.sonyra\.player)?\.Sonyra
   FAIL=1
 else
   echo "PASS: ${COMPONENT} is foreground and resumed."
+  APP_FOREGROUND=1
 fi
 
 # 3. No fatal Java/JNI/native/Rust crash markers in logcat
-if grep -Eq 'FATAL EXCEPTION|Fatal signal|ANativeActivity_onCreate not found|UnsatisfiedLinkError|SONYRA Rust panic|Failed to initialize Slint Android backend|SONYRA Slint event loop failed' "${LOGCAT_OUT}"; then
+if grep -Eq 'FATAL EXCEPTION|Fatal signal|ANativeActivity_onCreate not found|UnsatisfiedLinkError|dlopen failed|SONYRA native library load failed|SONYRA Rust panic|Failed to initialize Slint Android backend|SONYRA Slint event loop failed' "${LOGCAT_OUT}"; then
   echo "FAIL: Fatal crash/error detected in Android Logcat!" >&2
-  grep -En 'FATAL EXCEPTION|Fatal signal|ANativeActivity_onCreate not found|UnsatisfiedLinkError|SONYRA Rust panic|Failed to initialize Slint Android backend|SONYRA Slint event loop failed' "${LOGCAT_OUT}" >&2
+  grep -En 'FATAL EXCEPTION|Fatal signal|ANativeActivity_onCreate not found|UnsatisfiedLinkError|dlopen failed|cannot locate symbol|SONYRA native library load failed|SONYRA Rust panic|Failed to initialize Slint Android backend|SONYRA Slint event loop failed' "${LOGCAT_OUT}" >&2
   FAIL=1
+  NO_CRASHES=0
 else
   echo "PASS: Zero fatal crash markers detected in Logcat."
 fi
 
-# 4. Rust + Slint startup milestones must have executed
+# 4. Complete Android -> Native -> Rust -> Slint startup milestones must have executed
 for marker in \
   "SonyraActivity.onCreate starting" \
+  "SONYRA native library loaded" \
   "SONYRA android_main starting" \
   "SONYRA SonyraWindow created successfully" \
   "SONYRA entering Slint UI event loop"; do
   if ! grep -q "${marker}" "${LOGCAT_OUT}"; then
     echo "FAIL: Missing expected startup milestone in Logcat: '${marker}'" >&2
     FAIL=1
+    MILESTONES_OK=0
   else
     echo "PASS: Verified Logcat milestone: '${marker}'"
   fi
 done
 
-# 5. Verify captured screenshot is a valid non-black rendered frame
-if [[ ! -s "${SCREENSHOT_OUT}" ]]; then
+# 5. Verify captured screenshot ONLY when SONYRA is confirmed alive, foregrounded,
+#    crash-free, and running its Slint UI event loop (never PASS on Android home screen)
+if [[ "${APP_ALIVE}" -ne 1 || "${APP_FOREGROUND}" -ne 1 || "${NO_CRASHES}" -ne 1 || "${MILESTONES_OK}" -ne 1 ]]; then
+  echo "FAIL: Rejecting screenshot check — SONYRA is not running in the foreground with verified startup milestones (non-black launcher pixels are not a valid pass)." >&2
+  FAIL=1
+elif [[ ! -s "${SCREENSHOT_OUT}" ]]; then
   echo "FAIL: Screenshot file ${SCREENSHOT_OUT} is missing or empty." >&2
   FAIL=1
 else
@@ -195,7 +208,7 @@ if ratio < 0.20 or len(distinct_buckets) < 3:
     raise SystemExit(
         f"FAIL: Rendered screen appears black/blank (non_black={ratio*100:.1f}%, color_buckets={len(distinct_buckets)})"
     )
-print("PASS: First screen rendered non-black UI pixels cleanly.")
+print("PASS: Foreground SONYRA home screen rendered non-black UI pixels cleanly.")
 PY
 fi
 
@@ -204,4 +217,4 @@ if [[ "${FAIL}" -ne 0 ]]; then
   exit 1
 fi
 
-echo "==> [SONYRA Emulator Verify] ALL CHECKS PASSED (app stayed open and rendered UI)."
+echo "==> [SONYRA Emulator Verify] ALL CHECKS PASSED (native lib loaded, Slint UI running, home screen rendered, app alive)."

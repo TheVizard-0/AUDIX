@@ -72,7 +72,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r26)
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r30+)
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -102,17 +102,30 @@ jobs:
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
 
           echo "==> Inspecting SDK repository availability for required packages..."
-          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;26\.3\.11579264' | head -n 40 || true
+          SDK_LIST="$("${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list)"
+          echo "${SDK_LIST}" | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;' | head -n 50 || true
+
+          NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;30\./ {print $1}' | sort -u -V | tail -n 1)"
+          if [[ -z "${NDK_PKG}" ]]; then
+            echo "WARNING: No ndk;30.* listed in sdkmanager; selecting highest available stable ndk;* package..."
+            NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ {print $1}' | sort -u -V | tail -n 1)"
+          fi
+          if [[ -z "${NDK_PKG}" ]]; then
+            echo "ERROR: Could not resolve any NDK package from sdkmanager --list." >&2
+            exit 1
+          fi
+          NDK_VERSION="${NDK_PKG#ndk;}"
+          echo "==> Selected Android NDK package: ${NDK_PKG} (version ${NDK_VERSION})"
 
           echo "==> Accepting Android SDK licenses..."
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and NDK 26.3.11579264..."
+          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and ${NDK_PKG}..."
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;26.3.11579264"
+            "${NDK_PKG}"
 
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
@@ -120,12 +133,14 @@ jobs:
           test -x "${SDK_DIR}/platform-tools/adb"
           test -f "${SDK_DIR}/platforms/android-35/android.jar"
           test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
-          test -f "${SDK_DIR}/ndk/26.3.11579264/source.properties"
+          test -f "${SDK_DIR}/ndk/${NDK_VERSION}/source.properties"
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_VERSION=${NDK_VERSION}" >> "$GITHUB_ENV"
           echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
@@ -137,7 +152,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --version 3.5.4 --locked
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build unsigned Android artifacts
         run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
       - name: Enable KVM for hardware-accelerated Android emulator verification
@@ -259,7 +274,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r26)
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r30+)
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -289,17 +304,30 @@ jobs:
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
 
           echo "==> Inspecting SDK repository availability for required packages..."
-          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;26\.3\.11579264' | head -n 40 || true
+          SDK_LIST="$("${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list)"
+          echo "${SDK_LIST}" | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;' | head -n 50 || true
+
+          NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;30\./ {print $1}' | sort -u -V | tail -n 1)"
+          if [[ -z "${NDK_PKG}" ]]; then
+            echo "WARNING: No ndk;30.* listed in sdkmanager; selecting highest available stable ndk;* package..."
+            NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ {print $1}' | sort -u -V | tail -n 1)"
+          fi
+          if [[ -z "${NDK_PKG}" ]]; then
+            echo "ERROR: Could not resolve any NDK package from sdkmanager --list." >&2
+            exit 1
+          fi
+          NDK_VERSION="${NDK_PKG#ndk;}"
+          echo "==> Selected Android NDK package: ${NDK_PKG} (version ${NDK_VERSION})"
 
           echo "==> Accepting Android SDK licenses..."
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and NDK 26.3.11579264..."
+          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and ${NDK_PKG}..."
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;26.3.11579264"
+            "${NDK_PKG}"
 
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
@@ -307,12 +335,14 @@ jobs:
           test -x "${SDK_DIR}/platform-tools/adb"
           test -f "${SDK_DIR}/platforms/android-35/android.jar"
           test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
-          test -f "${SDK_DIR}/ndk/26.3.11579264/source.properties"
+          test -f "${SDK_DIR}/ndk/${NDK_VERSION}/source.properties"
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_VERSION=${NDK_VERSION}" >> "$GITHUB_ENV"
           echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
@@ -324,7 +354,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --version 3.5.4 --locked
+        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Decode Android release keystore
         env:
           KEYSTORE_B64: ${{ secrets.SONYRA_ANDROID_KEYSTORE_BASE64 }}

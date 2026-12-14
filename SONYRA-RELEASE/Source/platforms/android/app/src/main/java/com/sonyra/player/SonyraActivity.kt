@@ -41,6 +41,20 @@ class SonyraActivity : NativeActivity() {
             "SonyraActivity.onCreate starting (sdk=${Build.VERSION.SDK_INT}, abis=${Build.SUPPORTED_ABIS.joinToString(",")}, nativeDir=$nativeDirPath, libs=[$nativeLibs])"
         )
         try {
+            System.loadLibrary("c++_shared")
+            Log.i(TAG, "SONYRA libc++_shared loaded")
+        } catch (e: UnsatisfiedLinkError) {
+            Log.e(TAG, "SONYRA libc++_shared load failed: ${e.message}", e)
+            throw e
+        }
+        try {
+            System.loadLibrary("sonyra_app")
+            Log.i(TAG, "SONYRA native library loaded")
+        } catch (e: UnsatisfiedLinkError) {
+            Log.e(TAG, "SONYRA native library load failed: ${e.message}", e)
+            throw e
+        }
+        try {
             super.onCreate(savedInstanceState)
             Log.i(TAG, "SonyraActivity.onCreate completed")
         } catch (t: Throwable) {

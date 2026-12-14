@@ -6,6 +6,9 @@ plugins {
 android {
     namespace = "com.sonyra.player"
     compileSdk = 35
+    System.getenv("ANDROID_NDK_VERSION")?.takeIf { it.isNotBlank() }?.let {
+        ndkVersion = it
+    }
 
     defaultConfig {
         applicationId = "com.sonyra.player"

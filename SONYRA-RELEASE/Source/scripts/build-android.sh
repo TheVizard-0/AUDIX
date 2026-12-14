@@ -38,9 +38,15 @@ if [[ -z "${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}" ]]; then
   exit 1
 fi
 
-if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
-  echo "ERROR: ANDROID_NDK_HOME is not set (expected NDK r26+)." >&2
+if [[ -z "${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}" ]]; then
+  echo "ERROR: ANDROID_NDK_HOME (or ANDROID_NDK_ROOT) is not set (expected NDK r30+ for Slint 1.19)." >&2
   exit 1
+fi
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT}}"
+export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-${ANDROID_NDK_HOME}}"
+if [[ -f "${ANDROID_NDK_HOME}/source.properties" ]]; then
+  echo "==> [SONYRA Android] Active NDK metadata (${ANDROID_NDK_HOME}):"
+  cat "${ANDROID_NDK_HOME}/source.properties"
 fi
 
 GRADLE_CMD="gradle"
@@ -56,8 +62,11 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 echo "==> [SONYRA Android] Running Rust workspace unit tests (DSP, storage, presets)..."
 (cd "${SOURCE_DIR}" && cargo test --workspace --exclude sonyra-app)
 
-echo "==> [SONYRA Android] Compiling native Rust + Slint libraries via cargo-ndk..."
-rm -rf "${JNILIBS_DIR}"
+echo "==> [SONYRA Android] Cleaning stale Android native artifacts and compiling via cargo-ndk..."
+rm -rf "${JNILIBS_DIR}" \
+  "${SOURCE_DIR}/target/aarch64-linux-android" \
+  "${SOURCE_DIR}/target/armv7-linux-androideabi" \
+  "${SOURCE_DIR}/target/x86_64-linux-android"
 mkdir -p "${JNILIBS_DIR}"
 (
   cd "${SOURCE_DIR}"
@@ -75,7 +84,7 @@ mkdir -p "${JNILIBS_DIR}"
     build --release -p sonyra-app --lib --features android-native
 )
 
-echo "==> [SONYRA Android] Bundling NDK libc++_shared.so & verifying native ELF entrypoints..."
+echo "==> [SONYRA Android] Bundling NDK libc++_shared.so & verifying native ELF entrypoints and symbol resolution..."
 NDK_LLVM_DIR=""
 for cand in "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*; do
   if [[ -d "${cand}/sysroot/usr/lib" ]]; then
@@ -92,6 +101,10 @@ fi
 READELF_TOOL="${NDK_LLVM_DIR}/bin/llvm-readelf"
 if [[ ! -x "${READELF_TOOL}" ]]; then
   READELF_TOOL="$(command -v readelf || true)"
+fi
+CXXFILT_TOOL="${NDK_LLVM_DIR}/bin/llvm-cxxfilt"
+if [[ ! -x "${CXXFILT_TOOL}" ]]; then
+  CXXFILT_TOOL="$(command -v c++filt || true)"
 fi
 
 for pair in \
@@ -129,6 +142,103 @@ for pair in \
       exit 1
     fi
     echo "    [${abi}] Verified GLOBAL FUNC exports: ANativeActivity_onCreate & android_main."
+
+    # Verify every non-weak (GLOBAL) undefined dynamic symbol resolves against
+    # bundled jniLibs (e.g. libc++_shared.so) or Android API 26 platform libs.
+    python3 - "${so_path}" "${JNILIBS_DIR}/${abi}" "${NDK_LLVM_DIR}/sysroot/usr/lib/${triple}" "${READELF_TOOL}" "${CXXFILT_TOOL}" "${abi}" <<'PY'
+import os, re, subprocess, sys
+
+so_path, abi_dir, sysroot_base, readelf, cxxfilt, abi = sys.argv[1:7]
+
+def run(cmd):
+    return subprocess.check_output(cmd, text=True, errors="replace")
+
+def get_needed(elf_path):
+    out = run([readelf, "-d", elf_path])
+    return re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", out)
+
+def get_dynsyms(elf_path):
+    out = run([readelf, "--dyn-syms", "--wide", elf_path])
+    defined = set()
+    global_undef = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 8 or not parts[0].endswith(":") or not parts[0][:-1].isdigit():
+            continue
+        bind = parts[4]
+        ndx = parts[6]
+        raw_name = parts[7]
+        base_name = raw_name.split("@", 1)[0]
+        if ndx == "UND":
+            if bind == "GLOBAL":
+                global_undef.add(base_name)
+        else:
+            defined.add(base_name)
+    return defined, global_undef
+
+def find_lib(lib_name):
+    for cand in (
+        os.path.join(abi_dir, lib_name),
+        os.path.join(sysroot_base, "26", lib_name),
+        os.path.join(sysroot_base, lib_name),
+    ):
+        if os.path.isfile(cand):
+            return cand
+    return None
+
+queue = get_needed(so_path)
+visited = set()
+resolved_paths = []
+missing_libs = []
+
+while queue:
+    lib = queue.pop(0)
+    if lib in visited:
+        continue
+    visited.add(lib)
+    path = find_lib(lib)
+    if not path:
+        missing_libs.append(lib)
+        continue
+    resolved_paths.append(path)
+    # Traverse transitive DT_NEEDED of bundled app libraries (e.g. libc++_shared.so)
+    if os.path.dirname(path) == abi_dir:
+        for dep in get_needed(path):
+            if dep not in visited:
+                queue.append(dep)
+
+if missing_libs:
+    raise SystemExit(
+        f"ERROR [{abi}]: Missing DT_NEEDED libraries (not in jniLibs/{abi} or NDK API 26 sysroot): {missing_libs}"
+    )
+
+provided = set()
+for dep_path in resolved_paths:
+    defs, _ = get_dynsyms(dep_path)
+    provided.update(defs)
+
+_, global_undef = get_dynsyms(so_path)
+unresolved = sorted(sym for sym in global_undef if sym not in provided)
+
+if unresolved:
+    demangled_map = {}
+    if cxxfilt and os.path.isfile(cxxfilt):
+        proc = subprocess.run([cxxfilt], input="\n".join(unresolved) + "\n", text=True, capture_output=True)
+        if proc.returncode == 0:
+            for orig, dem in zip(unresolved, proc.stdout.splitlines()):
+                demangled_map[orig] = dem
+    print(f"ERROR [{abi}]: {len(unresolved)} unresolved GLOBAL dynamic symbol(s) in {so_path}:", file=sys.stderr)
+    for sym in unresolved[:50]:
+        dem = demangled_map.get(sym, sym)
+        if dem != sym:
+            print(f"    MISSING: {sym}  ({dem})", file=sys.stderr)
+        else:
+            print(f"    MISSING: {sym}", file=sys.stderr)
+    print(f"    Searched DT_NEEDED libraries: {[os.path.basename(p) for p in resolved_paths]}", file=sys.stderr)
+    raise SystemExit(1)
+
+print(f"    [{abi}] Verified all {len(global_undef)} GLOBAL undefined dynamic symbols resolve against {[os.path.basename(p) for p in resolved_paths]}.")
+PY
   else
     echo "ERROR: llvm-readelf / readelf not found; cannot verify NativeActivity ELF exports." >&2
     exit 1
