@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Film,
   Home,
@@ -19,6 +19,11 @@ import { MusicLibraryView } from './views/MusicLibraryView';
 import { VideosView } from './views/VideosView';
 import { EqualizerView } from './views/EqualizerView';
 import { SettingsView } from './views/SettingsView';
+import {
+  initAndroidBridge,
+  notifyAndroidWebReady,
+  registerAndroidBackHandler,
+} from './platform/androidBridge';
 import type { ActiveTab } from './types/media';
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: typeof Home }> = [
@@ -30,7 +35,46 @@ const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: typeof Home }> = [
 ];
 
 const AppShell: React.FC = () => {
-  const { activeTab, setActiveTab, isDark, setAppearanceMode, toastMessage, isHydrated } = useMediaApp();
+  const {
+    activeTab,
+    setActiveTab,
+    isNowPlayingOpen,
+    setNowPlayingOpen,
+    activeVideoId,
+    closeVideoPlayer,
+    isDark,
+    setAppearanceMode,
+    toastMessage,
+    isHydrated,
+  } = useMediaApp();
+
+  useEffect(() => {
+    initAndroidBridge();
+  }, []);
+
+  useEffect(() => {
+    if (isHydrated) {
+      notifyAndroidWebReady();
+    }
+  }, [isHydrated]);
+
+  useEffect(() => {
+    return registerAndroidBackHandler(() => {
+      if (activeVideoId) {
+        closeVideoPlayer();
+        return true;
+      }
+      if (isNowPlayingOpen) {
+        setNowPlayingOpen(false);
+        return true;
+      }
+      if (activeTab !== 'home') {
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    });
+  }, [activeVideoId, closeVideoPlayer, isNowPlayingOpen, setNowPlayingOpen, activeTab, setActiveTab]);
 
   const toggleQuickAppearance = () => {
     setAppearanceMode(isDark ? 'light' : 'dark');
@@ -45,7 +89,7 @@ const AppShell: React.FC = () => {
 
       {/* Desktop Left Navigation Rail */}
       <aside
-        className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen p-5 justify-between border-r"
+        className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen p-5 pt-safe-pad pb-safe-pad justify-between border-r"
         style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
       >
         <div className="space-y-8">
@@ -98,72 +142,80 @@ const AppShell: React.FC = () => {
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Compact Mobile Top Bar */}
         <header
-          className="lg:hidden sticky top-0 z-30 px-4 h-14 flex items-center justify-between border-b backdrop-blur-md"
+          className="lg:hidden sticky top-0 z-30 pt-safe px-safe border-b backdrop-blur-md"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 88%, transparent)',
             borderColor: 'var(--border-subtle)',
           }}
         >
-          <div className="flex items-center gap-2.5">
-            <SonyraMonogram className="w-7 h-7 shrink-0" />
-            <span className="font-display text-base font-extrabold tracking-[0.08em] whitespace-nowrap">
-              SONYRA
-            </span>
+          <div className="px-4 h-14 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <SonyraMonogram className="w-7 h-7 shrink-0" />
+              <span className="font-display text-base font-extrabold tracking-[0.08em] whitespace-nowrap">
+                SONYRA
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleQuickAppearance}
+              className="neu-btn w-10 h-10 rounded-full flex items-center justify-center"
+              aria-label="Toggle Light or Dark Mode"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={toggleQuickAppearance}
-            className="neu-btn w-10 h-10 rounded-full flex items-center justify-center"
-            aria-label="Toggle Light or Dark Mode"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
         </header>
 
         {/* Active View Scroll Surface */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-44 lg:pb-32">
-          {activeTab === 'home' && <HomeView />}
-          {activeTab === 'music' && <MusicLibraryView />}
-          {activeTab === 'videos' && <VideosView />}
-          {activeTab === 'equalizer' && <EqualizerView />}
-          {activeTab === 'settings' && <SettingsView />}
+        <main className="flex-1 w-full max-w-6xl mx-auto px-safe">
+          <div className="px-4 sm:px-6 lg:px-8 pt-6 pb-48 lg:pb-32">
+            {activeTab === 'home' && <HomeView />}
+            {activeTab === 'music' && <MusicLibraryView />}
+            {activeTab === 'videos' && <VideosView />}
+            {activeTab === 'equalizer' && <EqualizerView />}
+            {activeTab === 'settings' && <SettingsView />}
+          </div>
         </main>
 
         {/* Floating Neumorphic Mini-Player */}
-        <div className="fixed left-0 right-0 lg:left-64 bottom-[74px] lg:bottom-5 z-30 px-3 sm:px-6 pointer-events-none">
-          <div className="max-w-3xl mx-auto pointer-events-auto">
-            <MiniPlayer />
+        <div className="fixed left-0 right-0 lg:left-64 mini-player-offset z-30 px-safe pointer-events-none">
+          <div className="px-3 sm:px-6">
+            <div className="max-w-3xl mx-auto pointer-events-auto">
+              <MiniPlayer />
+            </div>
           </div>
         </div>
 
         {/* Mobile Fixed Bottom 5-Tab Bar */}
         <nav
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 pb-safe border-t backdrop-blur-md grid grid-cols-5 items-center"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-40 pb-safe px-safe border-t backdrop-blur-md"
           style={{
             backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
             borderColor: 'var(--border-subtle)',
           }}
           aria-label="Mobile navigation"
         >
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className="flex flex-col items-center justify-center gap-1 h-full min-h-[44px]"
-                style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
-                aria-current={active ? 'page' : undefined}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
+          <div className="h-16 grid grid-cols-5 items-center">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className="flex flex-col items-center justify-center gap-1 h-full min-h-[44px]"
+                  style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
+                  aria-current={active ? 'page' : undefined}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
       </div>
 
@@ -173,7 +225,7 @@ const AppShell: React.FC = () => {
 
       {/* Non-Intrusive Toast Notification */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 max-w-sm pointer-events-none">
+        <div className="fixed toast-top-safe right-5 z-50 max-w-sm pointer-events-none">
           <div
             className="neu-card rounded-2xl px-4 py-3 text-xs font-semibold shadow-xl"
             style={{ color: 'var(--text-primary)' }}

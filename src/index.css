@@ -18,6 +18,14 @@
   --border-subtle: rgba(148, 163, 184, 0.22);
   --slider-track: #D3DBE6;
   --overlay-scrim: rgba(26, 32, 44, 0.42);
+  --android-safe-top: 0px;
+  --android-safe-bottom: 0px;
+  --android-safe-left: 0px;
+  --android-safe-right: 0px;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--android-safe-top));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--android-safe-bottom));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--android-safe-left));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--android-safe-right));
 }
 
 @layer base {
@@ -195,8 +203,52 @@ input[type='range'].neu-range::-moz-range-thumb {
   border-radius: 9999px;
 }
 
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+.pt-safe {
+  padding-top: var(--safe-top);
 }
 
+.pb-safe {
+  padding-bottom: var(--safe-bottom);
+}
 
+.px-safe {
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.pt-safe-pad {
+  padding-top: calc(1.25rem + var(--safe-top));
+}
+
+.pb-safe-pad {
+  padding-bottom: calc(1.25rem + var(--safe-bottom));
+}
+
+.mini-player-offset {
+  bottom: calc(4.625rem + var(--safe-bottom));
+}
+
+@media (min-width: 1024px) {
+  .mini-player-offset {
+    bottom: calc(1.25rem + var(--safe-bottom));
+  }
+}
+
+.toast-top-safe {
+  top: calc(1.25rem + var(--safe-top));
+}
+
+html.android-webview,
+html.android-webview body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html.android-webview input,
+html.android-webview textarea,
+html.android-webview select {
+  user-select: text;
+  -webkit-user-select: text;
+}

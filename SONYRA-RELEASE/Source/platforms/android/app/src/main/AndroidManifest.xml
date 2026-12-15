@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- SONYRA strictly omits android.permission.INTERNET for 100% offline privacy -->
+    <!--
+      SONYRA operates 100% offline for all normal media-player functionality.
+      INTERNET is requested strictly for the explicit user-triggered "Check for Update"
+      and optional GitHub Releases APK download in Settings. The embedded WebView blocks
+      all external network requests and loads UI strictly from local APK assets.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Local offline media access (Android 13+ scoped permissions + legacy fallback) -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
@@ -23,20 +30,16 @@
         android:label="SONYRA"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/Theme.Sonyra"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".SonyraActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|navigation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|layoutDirection"
             android:exported="true"
             android:launchMode="singleTop"
-            android:supportsPictureInPicture="true">
-            <meta-data
-                android:name="android.app.lib_name"
-                android:value="sonyra_app" />
-            <meta-data
-                android:name="android.app.func_name"
-                android:value="ANativeActivity_onCreate" />
+            android:supportsPictureInPicture="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -51,6 +54,17 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <!-- Scoped FileProvider for handing manually downloaded update APKs to Android's package installer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Jetpack Media3 Foreground MediaSession Service for Background Audio -->
         <service

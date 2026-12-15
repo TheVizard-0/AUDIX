@@ -1,4 +1,5 @@
 import type { AppearanceMode, ThemeId } from '../types/media';
+import { syncAndroidSystemBars } from '../platform/androidBridge';
 
 export interface ThemeVariantTokens {
   bgCanvas: string;
@@ -360,6 +361,8 @@ export function applyThemeToDocument(themeId: ThemeId, mode: AppearanceMode): bo
   if (metaTheme) {
     metaTheme.setAttribute('content', tokens.bgCanvas);
   }
+
+  syncAndroidSystemBars(tokens.bgCanvas, isDark);
 
   return isDark;
 }

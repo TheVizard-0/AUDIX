@@ -3,12 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.0.21"
 }
 
+val githubReleasesRepo: String = (
+    System.getenv("SONYRA_GITHUB_REPO")
+        ?: System.getenv("GITHUB_REPOSITORY")
+        ?: ""
+).trim().replace("\"", "")
+
 android {
     namespace = "com.sonyra.player"
     compileSdk = 35
-    System.getenv("ANDROID_NDK_VERSION")?.takeIf { it.isNotBlank() }?.let {
-        ndkVersion = it
-    }
 
     defaultConfig {
         applicationId = "com.sonyra.player"
@@ -17,9 +20,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
+        buildConfigField("String", "GITHUB_RELEASES_REPO", "\"$githubReleasesRepo\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -81,9 +86,15 @@ android {
 }
 
 dependencies {
-    // Jetpack Media3 for hardware-accelerated offline video + lock-screen MediaSession
+    // AndroidX WebKit for local offline WebViewAssetLoader & origin-locked WebMessageListener
+    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Jetpack Media3 preserved for Phase 2 native offline playback, lock-screen MediaSession & video
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
-    implementation("androidx.core:core-ktx:1.13.1")
 }

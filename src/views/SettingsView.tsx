@@ -1,7 +1,10 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Check,
+  CheckCircle2,
   Download,
+  Loader2,
   Monitor,
   Moon,
   RefreshCw,
@@ -14,6 +17,17 @@ import { useMediaApp } from '../context/MediaAppContext';
 import { THEME_REGISTRY } from '../themes/themeRegistry';
 import { SonyraMonogram } from '../components/SonyraMonogram';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import {
+  checkForAndroidUpdate,
+  downloadAndInstallAndroidUpdate,
+  getAppVersionInfo,
+  getBundledAppVersion,
+  isAndroidWebView,
+  subscribeAndroidUpdateProgress,
+  type AndroidAppVersionInfo,
+  type AndroidUpdateCheckResult,
+  type AndroidUpdateInstallProgress,
+} from '../platform/androidBridge';
 import type { AppearanceMode, AspectRatioMode } from '../types/media';
 
 export const SettingsView: React.FC = () => {
@@ -35,6 +49,97 @@ export const SettingsView: React.FC = () => {
   } = useMediaApp();
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const inAndroidWebView = isAndroidWebView();
+  const [versionInfo, setVersionInfo] = useState<AndroidAppVersionInfo>({
+    versionName: getBundledAppVersion(),
+    versionCode: 1,
+    applicationId: 'com.sonyra.player',
+    platform: inAndroidWebView ? 'android' : 'web',
+    updateRepoConfigured: false,
+    updateRepo: '',
+  });
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateCheckResult, setUpdateCheckResult] = useState<AndroidUpdateCheckResult | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
+  const [installProgress, setInstallProgress] = useState<AndroidUpdateInstallProgress | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    // Reads installed local app metadata only — zero network requests.
+    getAppVersionInfo().then((info) => {
+      if (active) setVersionInfo(info);
+    });
+    const unsubscribe = subscribeAndroidUpdateProgress((progress) => {
+      if (!active) return;
+      setInstallProgress(progress);
+      if (
+        progress.stage === 'installer-launched' ||
+        progress.stage === 'permission-required' ||
+        progress.stage === 'error'
+      ) {
+        setIsInstallingUpdate(false);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const handleManualCheckForUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    setInstallProgress(null);
+    try {
+      const result = await checkForAndroidUpdate();
+      setUpdateCheckResult(result);
+    } catch (err) {
+      setUpdateCheckResult({
+        status: 'offline-or-error',
+        currentVersion: versionInfo.versionName,
+        message:
+          err instanceof Error
+            ? err.message
+            : 'Unable to check for updates right now. Please verify your internet connection.',
+      });
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleDownloadAndInstallUpdate = async () => {
+    if (!updateCheckResult?.downloadUrl || !updateCheckResult.latestVersion || isInstallingUpdate) {
+      return;
+    }
+    setIsInstallingUpdate(true);
+    setInstallProgress({
+      stage: 'starting',
+      progressPercent: 0,
+      message: 'Preparing update download…',
+    });
+    try {
+      const finalStatus = await downloadAndInstallAndroidUpdate(
+        updateCheckResult.downloadUrl,
+        updateCheckResult.latestVersion,
+        updateCheckResult.assetName
+      );
+      setInstallProgress(finalStatus);
+      if (finalStatus.stage === 'installer-launched') {
+        showToast('Android installer opened. Confirm installation to update SONYRA.');
+      } else if (finalStatus.stage === 'permission-required') {
+        showToast('Allow installing updates from SONYRA in Android settings, then tap Install again.');
+      }
+    } catch (err) {
+      setInstallProgress({
+        stage: 'error',
+        progressPercent: 0,
+        message:
+          err instanceof Error ? err.message : 'Download failed. Your installed version was not changed.',
+      });
+    } finally {
+      setIsInstallingUpdate(false);
+    }
+  };
 
   const handleExport = () => {
     const json = exportPresetsJson();
@@ -398,25 +503,143 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 
-      {/* About SONYRA Brand Identity Card */}
-      <section className="neu-card rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="neu-disc-bezel w-14 h-14 rounded-full flex items-center justify-center shrink-0">
-            <SonyraMonogram className="w-10 h-10" />
+      {/* About SONYRA & Manual App Updates */}
+      <section className="neu-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="neu-disc-bezel w-14 h-14 rounded-full flex items-center justify-center shrink-0">
+              <SonyraMonogram className="w-10 h-10" />
+            </div>
+            <div>
+              <p className="font-display text-lg font-extrabold tracking-[0.08em]">SONYRA</p>
+              <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--accent)' }}>
+                Feel Every Beat.
+              </p>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Premium Offline Music &amp; Professional Video Player
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-display text-lg font-extrabold tracking-[0.08em]">SONYRA</p>
-            <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--accent)' }}>
-              Feel Every Beat.
+
+          <div className="flex flex-col sm:items-end gap-1">
+            <p className="text-xs font-mono-tabular font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Installed Version: v{versionInfo.versionName}
+              {versionInfo.platform === 'android' ? ` (Build ${versionInfo.versionCode})` : ' (Web)'}
             </p>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Premium Offline Music &amp; Professional Video Player
+            <p className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+              100% Local Offline Engine · Zero Telemetry
             </p>
           </div>
         </div>
-        <p className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-          100% Local Offline Engine · Zero Telemetry
-        </p>
+
+        {/* Strictly Manual Update Check Row */}
+        <div
+          className="pt-4 border-t flex flex-col gap-3"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">Application Updates</p>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Manual check only — SONYRA never checks for updates automatically or in the background.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleManualCheckForUpdate}
+              disabled={isCheckingUpdate || isInstallingUpdate}
+              className="neu-btn px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-60 self-start sm:self-auto"
+            >
+              {isCheckingUpdate ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4" />
+              )}
+              {isCheckingUpdate ? 'Checking GitHub Releases…' : 'Check for Update'}
+            </button>
+          </div>
+
+          {updateCheckResult && (
+            <div className="neu-inset rounded-2xl p-4 space-y-3">
+              <div className="flex items-start gap-2.5">
+                {updateCheckResult.status === 'up-to-date' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                ) : updateCheckResult.status === 'update-available' ? (
+                  <Download className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--text-secondary)' }} />
+                )}
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {updateCheckResult.status === 'update-available'
+                      ? `Update Available: v${updateCheckResult.latestVersion} (Current: v${updateCheckResult.currentVersion})`
+                      : updateCheckResult.status === 'up-to-date'
+                        ? `You are up to date (v${updateCheckResult.currentVersion})`
+                        : 'Update Check Status'}
+                  </p>
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {updateCheckResult.message}
+                  </p>
+                  {updateCheckResult.releaseNotes && (
+                    <p
+                      className="text-xs whitespace-pre-line pt-1 line-clamp-4"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {updateCheckResult.releaseNotes}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {updateCheckResult.status === 'update-available' && updateCheckResult.downloadUrl && (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleDownloadAndInstallUpdate}
+                    disabled={isInstallingUpdate}
+                    className="neu-btn-accent px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap disabled:opacity-60"
+                  >
+                    {isInstallingUpdate ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    {isInstallingUpdate
+                      ? `Downloading (${installProgress?.progressPercent ?? 0}%)…`
+                      : `Download & Install v${updateCheckResult.latestVersion}`}
+                  </button>
+                  {updateCheckResult.assetSizeBytes ? (
+                    <span className="text-xs font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+                      {(updateCheckResult.assetSizeBytes / (1024 * 1024)).toFixed(1)} MB APK
+                    </span>
+                  ) : null}
+                </div>
+              )}
+
+              {installProgress && (
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {installProgress.message}
+                  </p>
+                  {installProgress.stage === 'downloading' && (
+                    <div
+                      className="w-full h-1.5 rounded-full overflow-hidden"
+                      style={{ backgroundColor: 'var(--slider-track)' }}
+                    >
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, installProgress.progressPercent))}%`,
+                          backgroundColor: 'var(--accent)',
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

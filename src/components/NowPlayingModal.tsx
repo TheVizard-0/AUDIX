@@ -87,14 +87,14 @@ export const NowPlayingModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto thin-scroll"
+      className="fixed inset-0 z-50 flex flex-col overflow-y-auto thin-scroll pt-safe pb-safe px-safe"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
     >
       {/* Top Bar */}
-      <div className="max-w-3xl w-full mx-auto px-5 pt-5 pb-2 flex items-center justify-between gap-4">
+      <div className="max-w-4xl w-full mx-auto px-5 pt-4 pb-2 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => setNowPlayingOpen(false)}
@@ -127,129 +127,133 @@ export const NowPlayingModal: React.FC = () => {
         </button>
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 max-w-2xl w-full mx-auto px-5 sm:px-6 py-3 flex flex-col items-center justify-center gap-5">
-        {/* Stage Mode Switcher (Artwork / Spectrum / Lyrics) */}
-        <div
-          className="neu-inset rounded-2xl p-1 flex items-center gap-1"
-          role="tablist"
-          aria-label="Now Playing display mode"
-        >
-          {(
-            [
-              { id: 'artwork', label: 'Artwork', icon: Disc3 },
-              { id: 'spectrum', label: 'Spectrum', icon: Activity },
-              { id: 'lyrics', label: 'Lyrics', icon: AlignLeft },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = stageMode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStageMode(tab.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                  active ? 'neu-btn-accent' : ''
-                }`}
-                style={active ? undefined : { color: 'var(--text-secondary)' }}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Main Content (Adaptive Portrait / Compact Landscape) */}
+      <div className="flex-1 max-w-4xl w-full mx-auto px-5 sm:px-6 py-3 flex flex-col landscape:flex-row lg:flex-col items-center justify-center gap-5 landscape:gap-8 lg:gap-5">
+        <div className="w-full max-w-xl landscape:w-1/2 lg:w-full flex flex-col items-center gap-4">
+          {/* Stage Mode Switcher (Artwork / Spectrum / Lyrics) */}
+          <div
+            className="neu-inset rounded-2xl p-1 flex items-center gap-1"
+            role="tablist"
+            aria-label="Now Playing display mode"
+          >
+            {(
+              [
+                { id: 'artwork', label: 'Artwork', icon: Disc3 },
+                { id: 'spectrum', label: 'Spectrum', icon: Activity },
+                { id: 'lyrics', label: 'Lyrics', icon: AlignLeft },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const active = stageMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStageMode(tab.id)}
+                  className={`px-4 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                    active ? 'neu-btn-accent' : ''
+                  }`}
+                  style={active ? undefined : { color: 'var(--text-secondary)' }}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Consistent-Height Centerpiece Stage */}
-        <div className="w-full h-[296px] sm:h-[336px] flex items-center justify-center">
-          {stageMode === 'artwork' && (
-            <div className="relative flex items-center justify-center">
-              <div className="neu-disc-bezel rounded-full p-4 sm:p-5">
-                <div className="relative rounded-full overflow-hidden">
-                  <ArtworkImage
-                    src={artwork}
-                    alt={title}
-                    variant={activeMediaType === 'video-audio' ? 'video' : 'music'}
-                    className="w-56 h-56 sm:w-72 sm:h-72"
-                    circular
-                    spinning={isPlaying && preferences.rotateAlbumArt}
-                  />
-                  {/* Subtle vinyl spindle dot */}
-                  <div
-                    className="absolute inset-0 m-auto w-7 h-7 rounded-full border-2 pointer-events-none"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      boxShadow: 'inset 2px 2px 5px var(--shadow-dark)',
-                    }}
-                  />
+          {/* Consistent-Height Centerpiece Stage */}
+          <div className="w-full h-[280px] sm:h-[320px] landscape:h-[220px] lg:landscape:h-[336px] flex items-center justify-center">
+            {stageMode === 'artwork' && (
+              <div className="relative flex items-center justify-center">
+                <div className="neu-disc-bezel rounded-full p-3.5 sm:p-5">
+                  <div className="relative rounded-full overflow-hidden">
+                    <ArtworkImage
+                      src={artwork}
+                      alt={title}
+                      variant={activeMediaType === 'video-audio' ? 'video' : 'music'}
+                      className="w-52 h-52 sm:w-64 sm:h-64 landscape:w-44 landscape:h-44 lg:landscape:w-72 lg:landscape:h-72"
+                      circular
+                      spinning={isPlaying && preferences.rotateAlbumArt}
+                    />
+                    {/* Subtle vinyl spindle dot */}
+                    <div
+                      className="absolute inset-0 m-auto w-7 h-7 rounded-full border-2 pointer-events-none"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        boxShadow: 'inset 2px 2px 5px var(--shadow-dark)',
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {stageMode === 'spectrum' && (
-            <NowPlayingVisualizer
-              artwork={artwork}
-              title={title}
-              isPlaying={isPlaying}
-              onTogglePlay={togglePlayPause}
-            />
-          )}
+            {stageMode === 'spectrum' && (
+              <NowPlayingVisualizer
+                artwork={artwork}
+                title={title}
+                isPlaying={isPlaying}
+                onTogglePlay={togglePlayPause}
+              />
+            )}
 
-          {stageMode === 'lyrics' && (
-            <SynchronizedLyricsViewer
-              track={activeTrack}
-              videoSubtitleCues={activeVideoAudioItem?.subtitles[0]?.cues}
-              videoTitle={activeVideoAudioItem?.title}
-              currentTime={currentTime}
-              duration={duration}
-              onSeek={seekTo}
-            />
-          )}
+            {stageMode === 'lyrics' && (
+              <SynchronizedLyricsViewer
+                track={activeTrack}
+                videoSubtitleCues={activeVideoAudioItem?.subtitles[0]?.cues}
+                videoTitle={activeVideoAudioItem?.title}
+                currentTime={currentTime}
+                duration={duration}
+                onSeek={seekTo}
+              />
+            )}
+          </div>
         </div>
 
-        {/* Track Title, Artist & Favourite */}
-        <div className="w-full flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="text-2xl sm:text-3xl font-bold truncate tracking-tight">
-              {title}
-            </h2>
-            <p className="text-sm sm:text-base mt-1 truncate" style={{ color: 'var(--text-secondary)' }}>
-              {artist}
-              {album ? ` · ${album}` : ''}
-            </p>
+        {/* Right / Bottom Controls Column */}
+        <div className="w-full max-w-xl landscape:w-1/2 lg:w-full flex flex-col items-center gap-5">
+          {/* Track Title, Artist & Favourite */}
+          <div className="w-full flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="text-2xl sm:text-3xl landscape:text-xl lg:landscape:text-3xl font-bold truncate tracking-tight">
+                {title}
+              </h2>
+              <p className="text-sm sm:text-base mt-1 truncate" style={{ color: 'var(--text-secondary)' }}>
+                {artist}
+                {album ? ` · ${album}` : ''}
+              </p>
+            </div>
+            {activeTrack && (
+              <button
+                type="button"
+                onClick={() => toggleFavorite(activeTrack.id)}
+                className="neu-btn w-12 h-12 rounded-full flex items-center justify-center shrink-0"
+                aria-label={isFav ? 'Remove from favourites' : 'Add to favourites'}
+              >
+                <Heart
+                  className="w-5 h-5"
+                  style={{
+                    color: isFav ? 'var(--accent)' : 'var(--text-secondary)',
+                    fill: isFav ? 'var(--accent)' : 'none',
+                  }}
+                />
+              </button>
+            )}
           </div>
-          {activeTrack && (
+
+          {activeMediaType === 'video-audio' && activeVideoAudioItem && (
             <button
               type="button"
-              onClick={() => toggleFavorite(activeTrack.id)}
-              className="neu-btn w-12 h-12 rounded-full flex items-center justify-center shrink-0"
-              aria-label={isFav ? 'Remove from favourites' : 'Add to favourites'}
+              onClick={() => openVideoPlayer(activeVideoAudioItem.id)}
+              className="neu-btn px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap"
             >
-              <Heart
-                className="w-5 h-5"
-                style={{
-                  color: isFav ? 'var(--accent)' : 'var(--text-secondary)',
-                  fill: isFav ? 'var(--accent)' : 'none',
-                }}
-              />
+              Return to Video Screen
             </button>
           )}
-        </div>
-
-        {activeMediaType === 'video-audio' && activeVideoAudioItem && (
-          <button
-            type="button"
-            onClick={() => openVideoPlayer(activeVideoAudioItem.id)}
-            className="neu-btn px-4 py-2 rounded-xl text-xs font-medium whitespace-nowrap"
-          >
-            Return to Video Screen
-          </button>
-        )}
 
         {/* Tactile Seek Scrubber */}
         <div className="w-full space-y-2">
@@ -425,6 +429,7 @@ export const NowPlayingModal: React.FC = () => {
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
 

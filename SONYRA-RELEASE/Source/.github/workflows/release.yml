@@ -60,11 +60,15 @@ jobs:
   # 2. UNSIGNED DEVELOPMENT CI BUILDS (RUN ON PUSH / PR — ZERO SECRETS REQUIRED)
   # ============================================================================
   ci-android-unsigned:
-    name: Android Unsigned CI (Debug APK + Unsigned Release APK/AAB)
+    name: Android Unsigned CI (Offline WebView Debug APK + Unsigned Release APK/AAB)
     needs: rust-validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -72,7 +76,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r30+)
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0)
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -101,74 +105,38 @@ jobs:
           echo "==> sdkmanager=${SDKMANAGER}"
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
 
-          echo "==> Inspecting SDK repository availability for required packages..."
-          SDK_LIST="$("${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list)"
-          echo "${SDK_LIST}" | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;' | head -n 50 || true
-
-          NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;30\./ {print $1}' | sort -u -V | tail -n 1)"
-          if [[ -z "${NDK_PKG}" ]]; then
-            echo "WARNING: No ndk;30.* listed in sdkmanager; selecting highest available stable ndk;* package..."
-            NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ {print $1}' | sort -u -V | tail -n 1)"
-          fi
-          if [[ -z "${NDK_PKG}" ]]; then
-            echo "ERROR: Could not resolve any NDK package from sdkmanager --list." >&2
-            exit 1
-          fi
-          NDK_VERSION="${NDK_PKG#ndk;}"
-          echo "==> Selected Android NDK package: ${NDK_PKG} (version ${NDK_VERSION})"
-
           echo "==> Accepting Android SDK licenses..."
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and ${NDK_PKG}..."
+          echo "==> Installing platform-tools, Android API 35, and Build-Tools 35.0.0..."
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "${NDK_PKG}"
+            "build-tools;35.0.0"
 
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Verifying installed Android SDK/NDK components on disk..."
+          echo "==> Verifying installed Android SDK components on disk..."
           test -x "${SDK_DIR}/platform-tools/adb"
           test -f "${SDK_DIR}/platforms/android-35/android.jar"
           test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
-          test -f "${SDK_DIR}/build-tools/35.0.0/lib/d8.jar"
-          test -f "${SDK_DIR}/ndk/${NDK_VERSION}/source.properties"
-          ls -la "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools" "${SDK_DIR}/ndk"
-          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
+          test -x "${SDK_DIR}/build-tools/35.0.0/zipalign"
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_PLATFORM=android-35" >> "$GITHUB_ENV"
-          echo "ANDROID_API_LEVEL=35" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_VERSION=35" >> "$GITHUB_ENV"
-          echo "ANDROID_JAR=${SDK_DIR}/platforms/android-35/android.jar" >> "$GITHUB_ENV"
-          echo "ANDROID_D8_JAR=${SDK_DIR}/build-tools/35.0.0/lib/d8.jar" >> "$GITHUB_ENV"
-          echo "ANDROID_BUILD_TOOLS_VERSION=35.0.0" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_VERSION=${NDK_VERSION}" >> "$GITHUB_ENV"
           echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - name: Install Linux host audio headers for pre-build Cargo tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --version 4.1.2 --locked
-      - name: Build unsigned Android artifacts
+      - name: Build unsigned Android WebView artifacts
+        env:
+          SONYRA_GITHUB_REPO: ${{ github.repository }}
         run: bash SONYRA-RELEASE/Source/scripts/build-android.sh
       - name: Enable KVM for hardware-accelerated Android emulator verification
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Verify Android debug APK launch & first-screen render on emulator
+      - name: Verify Android debug APK WebView launch, rotation & offline render on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -179,7 +147,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: bash SONYRA-RELEASE/Source/scripts/verify-android-emulator.sh SONYRA-RELEASE/Android/SONYRA.apk
-      - name: Upload Android emulator launch diagnostics (screenshot & logcat)
+      - name: Upload Android emulator launch diagnostics (screenshots & logcat)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -187,6 +155,8 @@ jobs:
           if-no-files-found: ignore
           path: |
             SONYRA-RELEASE/Android/emulator-launch-screenshot.png
+            SONYRA-RELEASE/Android/emulator-landscape-screenshot.png
+            SONYRA-RELEASE/Android/emulator-offline-screenshot.png
             SONYRA-RELEASE/Android/emulator-logcat.txt
       - name: Upload unsigned Android artifacts
         uses: actions/upload-artifact@v4
@@ -269,12 +239,16 @@ jobs:
   # 3. SIGNED RELEASE JOBS (TAGS v* OR MANUAL DISPATCH WITH build_signed_release)
   # ============================================================================
   release-android-signed:
-    name: Release Android Signed (APK + AAB)
+    name: Release Android Signed (Offline WebView APK + AAB)
     needs: rust-validation
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.build_signed_release == true)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -282,7 +256,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0, NDK r30+)
+      - name: Setup Android SDK (cmdline-tools, platform-tools, API 35, Build-Tools 35.0.0)
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
@@ -307,70 +281,27 @@ jobs:
             exit 1
           fi
 
-          echo "==> ANDROID_SDK_ROOT=${SDK_DIR}"
-          echo "==> sdkmanager=${SDKMANAGER}"
-          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --version
-
-          echo "==> Inspecting SDK repository availability for required packages..."
-          SDK_LIST="$("${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list)"
-          echo "${SDK_LIST}" | grep -E 'platform-tools|platforms;android-35|build-tools;35\.0\.0|ndk;' | head -n 50 || true
-
-          NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;30\./ {print $1}' | sort -u -V | tail -n 1)"
-          if [[ -z "${NDK_PKG}" ]]; then
-            echo "WARNING: No ndk;30.* listed in sdkmanager; selecting highest available stable ndk;* package..."
-            NDK_PKG="$(echo "${SDK_LIST}" | awk '/^[[:space:]]*ndk;[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)/ {print $1}' | sort -u -V | tail -n 1)"
-          fi
-          if [[ -z "${NDK_PKG}" ]]; then
-            echo "ERROR: Could not resolve any NDK package from sdkmanager --list." >&2
-            exit 1
-          fi
-          NDK_VERSION="${NDK_PKG#ndk;}"
-          echo "==> Selected Android NDK package: ${NDK_PKG} (version ${NDK_VERSION})"
-
           echo "==> Accepting Android SDK licenses..."
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Installing platform-tools, Android API 35, Build-Tools 35.0.0, and ${NDK_PKG}..."
+          echo "==> Installing platform-tools, Android API 35, and Build-Tools 35.0.0..."
           "${SDKMANAGER}" --sdk_root="${SDK_DIR}" \
             "platform-tools" \
             "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "${NDK_PKG}"
+            "build-tools;35.0.0"
 
           yes | "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --licenses >/dev/null 2>&1 || true
 
-          echo "==> Verifying installed Android SDK/NDK components on disk..."
           test -x "${SDK_DIR}/platform-tools/adb"
           test -f "${SDK_DIR}/platforms/android-35/android.jar"
           test -x "${SDK_DIR}/build-tools/35.0.0/apksigner"
-          test -f "${SDK_DIR}/build-tools/35.0.0/lib/d8.jar"
-          test -f "${SDK_DIR}/ndk/${NDK_VERSION}/source.properties"
-          ls -la "${SDK_DIR}/platforms" "${SDK_DIR}/build-tools" "${SDK_DIR}/ndk"
-          "${SDKMANAGER}" --sdk_root="${SDK_DIR}" --list_installed
+          test -x "${SDK_DIR}/build-tools/35.0.0/zipalign"
 
           echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
-          echo "ANDROID_PLATFORM=android-35" >> "$GITHUB_ENV"
-          echo "ANDROID_API_LEVEL=35" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_VERSION=35" >> "$GITHUB_ENV"
-          echo "ANDROID_JAR=${SDK_DIR}/platforms/android-35/android.jar" >> "$GITHUB_ENV"
-          echo "ANDROID_D8_JAR=${SDK_DIR}/build-tools/35.0.0/lib/d8.jar" >> "$GITHUB_ENV"
-          echo "ANDROID_BUILD_TOOLS_VERSION=35.0.0" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=${SDK_DIR}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_VERSION=${NDK_VERSION}" >> "$GITHUB_ENV"
           echo "$(dirname "${SDKMANAGER}")" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
           echo "${SDK_DIR}/build-tools/35.0.0" >> "$GITHUB_PATH"
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-      - name: Install Linux host audio headers for pre-build Cargo tests
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Decode Android release keystore
         env:
           KEYSTORE_B64: ${{ secrets.SONYRA_ANDROID_KEYSTORE_BASE64 }}
@@ -383,6 +314,7 @@ jobs:
           echo "SONYRA_KEYSTORE_PATH=${{ runner.temp }}/sonyra-release.jks" >> "$GITHUB_ENV"
       - name: Build & verify signed Android APK & AAB
         env:
+          SONYRA_GITHUB_REPO: ${{ github.repository }}
           SONYRA_KEYSTORE_PASSWORD: ${{ secrets.SONYRA_ANDROID_KEYSTORE_PASSWORD }}
           SONYRA_KEY_ALIAS: ${{ secrets.SONYRA_ANDROID_KEY_ALIAS }}
           SONYRA_KEY_PASSWORD: ${{ secrets.SONYRA_ANDROID_KEY_PASSWORD }}
